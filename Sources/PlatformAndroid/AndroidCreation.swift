@@ -1,5 +1,5 @@
 import Foundation
-import HarborCore
+import DeviceManagerCore
 
 /// "New Virtual Device…": picks a hardware profile and system image, downloading the image if needed.
 struct AndroidDeviceCreator: DeviceCreator {
@@ -9,7 +9,7 @@ struct AndroidDeviceCreator: DeviceCreator {
     var systemImage: String { "smartphone" }
 
     func formFields() async throws -> [FormField] {
-        guard let sdk = platform.sdk else { throw HarborError("The Android SDK wasn't found.") }
+        guard let sdk = platform.sdk else { throw DeviceManagerError("The Android SDK wasn't found.") }
         async let profiles = DeviceProfiles.list(avdmanager: sdk.tool("avdmanager"), sdk: sdk)
         let installed = SystemImage.installed(in: sdk)
         var available: [SystemImage] = []
@@ -22,7 +22,7 @@ struct AndroidDeviceCreator: DeviceCreator {
         let images = installed.map { FormChoice(id: $0.id, title: $0.title, group: "Installed") }
             + available.map { FormChoice(id: $0.id, title: $0.title, subtitle: "Download", group: "Available to Download") }
         guard !images.isEmpty else {
-            throw HarborError("No system images are available.", recovery: "Install one with sdkmanager.")
+            throw DeviceManagerError("No system images are available.", recovery: "Install one with sdkmanager.")
         }
         let profileChoices = await profiles.map { FormChoice(id: $0, title: DeviceProfiles.title($0)) }
         let defaultProfile = profileChoices.first { $0.id == "pixel_9" || $0.id == "pixel_8" || $0.id == "pixel_7" }?.id
@@ -50,16 +50,16 @@ struct AndroidDeviceCreator: DeviceCreator {
 
     func create(values: [String: String], progress: @escaping @Sendable (String) -> Void) async throws {
         let displayName = (values["name"] ?? "").trimmingCharacters(in: .whitespaces)
-        guard !displayName.isEmpty else { throw HarborError("Enter a name for the device.") }
+        guard !displayName.isEmpty else { throw DeviceManagerError("Enter a name for the device.") }
         let name = Self.avdName(displayName)
         if AVD.all().contains(where: { $0.name == name }) {
-            throw HarborError("A virtual device named “\(displayName)” already exists.")
+            throw DeviceManagerError("A virtual device named “\(displayName)” already exists.")
         }
         guard let imageID = values["image"], let profile = values["profile"], let sdk = platform.sdk else {
-            throw HarborError("Choose a hardware profile and system image.")
+            throw DeviceManagerError("Choose a hardware profile and system image.")
         }
         let parts = imageID.split(separator: ";").map(String.init)
-        guard parts.count == 4 else { throw HarborError("Invalid system image.") }
+        guard parts.count == 4 else { throw DeviceManagerError("Invalid system image.") }
         let installed = SystemImage.installed(in: sdk).contains { $0.id == imageID }
         let image = SystemImage(api: String(parts[1].dropFirst("android-".count)), tag: parts[2], abi: parts[3],
                                 installed: installed, description: "")
@@ -108,7 +108,7 @@ struct WirelessPairer: DevicePairer {
     func pair(address: String, code: String) async throws {
         let output = try await platform.adb().cli(["pair", address, code])
         guard output.lowercased().contains("successfully paired") else {
-            throw HarborError("Pairing failed.", recovery: output.trimmingCharacters(in: .whitespacesAndNewlines))
+            throw DeviceManagerError("Pairing failed.", recovery: output.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         // The connect service advertises separately; adb usually connects on its own after pairing.
         try? await Task.sleep(for: .seconds(2))
@@ -117,7 +117,7 @@ struct WirelessPairer: DevicePairer {
     func connect(address: String) async throws {
         let output = try await platform.adb().cli(["connect", address])
         guard output.contains("connected to") else {
-            throw HarborError("Couldn't connect to \(address).",
+            throw DeviceManagerError("Couldn't connect to \(address).",
                               recovery: output.trimmingCharacters(in: .whitespacesAndNewlines))
         }
     }

@@ -1,5 +1,5 @@
 import Foundation
-import HarborCore
+import DeviceManagerCore
 import Synchronization
 
 /// The iOS platform: Xcode's iOS and iPadOS simulators, managed with `simctl` and driven through the simulator
@@ -17,8 +17,8 @@ public final class SimulatorPlatform: PlatformPlugin {
         var runtimes: [String: SimRuntime] = [:]
         var devices: [String: [SimDeviceRecord]] = [:]
         var sessions: [String: SimulatorSession] = [:]
-        /// Simulators Harbor booted, shut down on quit when "Stop virtual devices on quit" is on.
-        var bootedByHarbor: Set<String> = []
+        /// Simulators Device Manager booted, shut down on quit when "Stop virtual devices on quit" is on.
+        var bootedByDeviceManager: Set<String> = []
         /// Simulators being booted or shut down, with when that started.
         var transitions: [String: (state: DeviceState, since: Date)] = [:]
         var lastCatalogRefresh = Date.distantPast
@@ -35,7 +35,7 @@ public final class SimulatorPlatform: PlatformPlugin {
 
     func requireSimctl() throws -> Simctl {
         guard let simctl else {
-            throw HarborError("Xcode isn't installed.", recovery: "Install Xcode to use iOS simulators.")
+            throw DeviceManagerError("Xcode isn't installed.", recovery: "Install Xcode to use iOS simulators.")
         }
         return simctl
     }
@@ -68,7 +68,7 @@ public final class SimulatorPlatform: PlatformPlugin {
         let udid = id.local
         return try state.withLock { state in
             if let session = state.sessions[udid] { return session }
-            guard let simctl = state.simctl else { throw HarborError("Xcode isn't installed.") }
+            guard let simctl = state.simctl else { throw DeviceManagerError("Xcode isn't installed.") }
             let typeID = state.devices.values.flatMap { $0 }.first { $0.udid == udid }?.deviceTypeIdentifier
             let profile = typeID.flatMap { state.profiles[$0] } ?? SimDeviceProfile()
             let session = SimulatorSession(id: id, simctl: simctl, bridge: state.bridge, profile: profile,
@@ -95,7 +95,7 @@ public final class SimulatorPlatform: PlatformPlugin {
         if bridge == nil {
             issues.append(SetupIssue(
                 id: "ios.noBridge", title: "Simulator Screens Unavailable",
-                message: "This version of Xcode doesn't offer the simulator frameworks Harbor uses to show "
+                message: "This version of Xcode doesn't offer the simulator frameworks Device Manager uses to show "
                     + "screens and send input. Simulators can still be started, stopped and managed."))
         }
         return issues
@@ -106,7 +106,7 @@ public final class SimulatorPlatform: PlatformPlugin {
         let xcodebuild = simctl.developerDir.appendingPathComponent("usr/bin/xcodebuild")
         let result = try await Subprocess.run(xcodebuild, ["-downloadPlatform", "iOS"])
         if !result.succeeded {
-            throw HarborError(Simctl.errorMessage(result.errorOutput.isEmpty ? result.output : result.errorOutput))
+            throw DeviceManagerError(Simctl.errorMessage(result.errorOutput.isEmpty ? result.output : result.errorOutput))
         }
         state.withLock { $0.lastCatalogRefresh = .distantPast }
         await refresh()
@@ -114,7 +114,7 @@ public final class SimulatorPlatform: PlatformPlugin {
 
     public func deactivate(shutdownDevices: Bool) async {
         let (poll, simctl, booted, sessions) = state.withLock { state in
-            let result = (state.poll, state.simctl, state.bootedByHarbor, Array(state.sessions.values))
+            let result = (state.poll, state.simctl, state.bootedByDeviceManager, Array(state.sessions.values))
             state.poll = nil
             state.sessions = [:]
             return result
@@ -127,7 +127,7 @@ public final class SimulatorPlatform: PlatformPlugin {
                 group.addTask { _ = try? await simctl.run(["shutdown", udid]) }
             }
         }
-        state.withLock { $0.bootedByHarbor = [] }
+        state.withLock { $0.bootedByDeviceManager = [] }
     }
 
     // MARK: Device list
@@ -182,7 +182,7 @@ public final class SimulatorPlatform: PlatformPlugin {
                 let type = record.deviceTypeIdentifier.flatMap { state.deviceTypes[$0] }
                 let profile = record.deviceTypeIdentifier.flatMap { state.profiles[$0] } ?? SimDeviceProfile()
                 var deviceState = SimulatorParsing.deviceState(record.state)
-                // Keep showing "Starting"/"Shutting Down" from the moment Harbor asked until simctl agrees.
+                // Keep showing "Starting"/"Shutting Down" from the moment Device Manager asked until simctl agrees.
                 if let transition = state.transitions[record.udid] {
                     let settled = deviceState == (transition.state == .booting ? .booted : .shutdown)
                     if settled || Date().timeIntervalSince(transition.since) > 180 {
@@ -238,11 +238,11 @@ public final class SimulatorPlatform: PlatformPlugin {
 
     // MARK: Helpers for sessions
 
-    func markTransition(_ udid: String, _ state: DeviceState, bootedByHarbor: Bool? = nil) {
+    func markTransition(_ udid: String, _ state: DeviceState, bootedByDeviceManager: Bool? = nil) {
         self.state.withLock {
             $0.transitions[udid] = (state, Date())
-            if let booted = bootedByHarbor {
-                if booted { $0.bootedByHarbor.insert(udid) } else { $0.bootedByHarbor.remove(udid) }
+            if let booted = bootedByDeviceManager {
+                if booted { $0.bootedByDeviceManager.insert(udid) } else { $0.bootedByDeviceManager.remove(udid) }
             }
         }
         publish()

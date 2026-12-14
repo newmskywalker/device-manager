@@ -1,7 +1,7 @@
 import AppKit
 import CoreVideo
 import Foundation
-import HarborCore
+import DeviceManagerCore
 import Synchronization
 
 /// A connection to one iOS simulator.
@@ -25,7 +25,7 @@ public final class SimulatorSession: DeviceSession, @unchecked Sendable {
         var indigo: IndigoConnection?
         /// The device's orientation as last read or set (`nil` until read).
         var orientation: DeviceOrientation?
-        /// The hinge angle last set from Harbor, and when.
+        /// The hinge angle last set from Device Manager, and when.
         var hinge: (angle: Double, at: Date)?
         var scroll: ScrollGesture?
         var scrollToken = 0
@@ -70,7 +70,7 @@ public final class SimulatorSession: DeviceSession, @unchecked Sendable {
     }
 
     private func requireBridge() throws -> SimulatorBridge {
-        guard let bridge else { throw HarborError("Simulator input isn't available in this version of Xcode.") }
+        guard let bridge else { throw DeviceManagerError("Simulator input isn't available in this version of Xcode.") }
         return bridge
     }
 
@@ -101,7 +101,7 @@ public final class SimulatorSession: DeviceSession, @unchecked Sendable {
 
 extension SimulatorSession: LifecycleControl {
     public func start() async throws {
-        platform?.markTransition(udid, .booting, bootedByHarbor: true)
+        platform?.markTransition(udid, .booting, bootedByDeviceManager: true)
         do {
             try await simctl.run(["boot", udid])
         } catch {
@@ -112,7 +112,7 @@ extension SimulatorSession: LifecycleControl {
     }
 
     public func shutdown(force: Bool) async throws {
-        platform?.markTransition(udid, .shuttingDown, bootedByHarbor: false)
+        platform?.markTransition(udid, .shuttingDown, bootedByDeviceManager: false)
         close()
         do {
             try await simctl.run(["shutdown", udid])
@@ -156,7 +156,7 @@ extension SimulatorSession: DisplayStreaming {
         let (stream, continuation) = AsyncThrowingStream<DisplayFrame, Error>.makeStream(
             bufferingPolicy: .bufferingNewest(1))
         guard let bridge else {
-            continuation.finish(throwing: HarborError("Simulator screens aren't available in this version of Xcode."))
+            continuation.finish(throwing: DeviceManagerError("Simulator screens aren't available in this version of Xcode."))
             return stream
         }
         let udid = udid, profile = profile
@@ -167,7 +167,7 @@ extension SimulatorSession: DisplayStreaming {
         let orientation: @Sendable () -> DeviceOrientation = { [weak self] in
             self?.input.withLock { $0.orientation } ?? .portrait
         }
-        // Rereads the orientation, which may also change outside Harbor (Simulator, Device Hub); true if it changed.
+        // Rereads the orientation, which may also change outside Device Manager (Simulator, Device Hub); true if it changed.
         let refresh: @Sendable () async -> Bool = { [weak self] in
             await self?.refreshOrientation() ?? false
         }
@@ -181,7 +181,7 @@ extension SimulatorSession: DisplayStreaming {
                 try? await Task.sleep(for: .milliseconds(500))
             }
             guard !screens.isEmpty, !Task.isCancelled else {
-                continuation.finish(throwing: HarborError("The simulator's screen isn't available."))
+                continuation.finish(throwing: DeviceManagerError("The simulator's screen isn't available."))
                 return
             }
             final class Output: Sendable {
@@ -265,7 +265,7 @@ extension SimulatorSession: DisplayStreaming {
             _ = await refresh()
             emit(initial)
             // Every quarter second, redraw if the known orientation moved on from the one last drawn (a turn from
-            // Harbor); every 2 seconds, read it again first, to follow turns made elsewhere.
+            // Device Manager); every 2 seconds, read it again first, to follow turns made elsewhere.
             var tick = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
@@ -443,7 +443,7 @@ extension SimulatorSession: HardwareButtons {
             try await connection.button(page: HIDUsage.consumerPage, code: source.usage, down: false)
             return
         }
-        guard let legacy = source.legacy else { throw HarborError.unsupported("this button") }
+        guard let legacy = source.legacy else { throw DeviceManagerError.unsupported("this button") }
         try await sendHID { $0.buttonMessage(legacy, 1, SimulatorBridge.displayTarget) }
         try await Task.sleep(for: hold)
         try await sendHID { $0.buttonMessage(legacy, 2, SimulatorBridge.displayTarget) }
@@ -460,7 +460,7 @@ extension SimulatorSession: HardwareButtons {
         case .assistant: try await click(.siri, hold: .milliseconds(900))
         case .volumeUp: try await click(.volumeUp)
         case .volumeDown: try await click(.volumeDown)
-        default: throw HarborError.unsupported(button.title)
+        default: throw DeviceManagerError.unsupported(button.title)
         }
     }
 }
@@ -481,10 +481,10 @@ extension SimulatorSession: OrientationControl {
     ///
     /// Phones and iPads turn with `devicectl`. The iPhone Duo takes its orientation from its motion sensors instead
     /// and ignores `devicectl`, so it gets the orientation report Device Hub sends; `devicectl` can't read that
-    /// back, so Harbor goes by the last orientation it set.
+    /// back, so Device Manager goes by the last orientation it set.
     public func setOrientation(_ orientation: DeviceOrientation) async throws {
         if profile.isFoldable {
-            guard let connection = indigo() else { throw HarborError("This simulator runtime can't be turned from Harbor.") }
+            guard let connection = indigo() else { throw DeviceManagerError("This simulator runtime can't be turned from Device Manager.") }
             try await connection.setOrientation(orientation)
         } else {
             try await simctl.setOrientation(udid, orientation)
@@ -512,7 +512,7 @@ extension SimulatorSession: OrientationControl {
 }
 
 extension SimulatorSession: FoldControl {
-    /// The angle last set from Harbor while the screens settle; otherwise whether the inner screen is lit.
+    /// The angle last set from Device Manager while the screens settle; otherwise whether the inner screen is lit.
     public func hingeAngle() async throws -> Double {
         if let hinge = input.withLock({ $0.hinge }), Date().timeIntervalSince(hinge.at) < 3 { return hinge.angle }
         guard let inner = profile.innerScreenID else { return Self.closedAngle }
@@ -521,9 +521,9 @@ extension SimulatorSession: FoldControl {
     }
 
     public func setHingeAngle(_ degrees: Double) async throws {
-        guard profile.isFoldable else { throw HarborError.unsupported("opening and closing") }
+        guard profile.isFoldable else { throw DeviceManagerError.unsupported("opening and closing") }
         guard let connection = indigo() else {
-            throw HarborError("This simulator runtime can't be opened or closed from Harbor.")
+            throw DeviceManagerError("This simulator runtime can't be opened or closed from Device Manager.")
         }
         try await connection.setHingeAngle(degrees)
         input.withLock { $0.hinge = (degrees, Date()) }
@@ -590,14 +590,14 @@ extension SimulatorSession: AccessibilityControl {
                                           "-bool", on ? "YES" : "NO"])
             try await notify("com.apple.accessibility.reduce.motion.status")
         default:
-            throw HarborError.unsupported("this accessibility setting")
+            throw DeviceManagerError.unsupported("this accessibility setting")
         }
     }
 }
 
 extension SimulatorSession: BatterySimulation {
-    /// The simulator has no battery; Harbor overrides what the status bar shows.
-    /// Reads the current override back, so values set elsewhere (harborctl, `simctl status_bar`) show up.
+    /// The simulator has no battery; Device Manager overrides what the status bar shows.
+    /// Reads the current override back, so values set elsewhere (dmctl, `simctl status_bar`) show up.
     public func battery() async throws -> BatteryStatus {
         let output = try await simctl.run(["status_bar", udid, "list"]).output
         if let status = SimulatorParsing.batteryOverride(fromStatusBarList: output) {
@@ -722,7 +722,7 @@ extension SimulatorSession: AppManagement {
         try? FileManager.default.removeItem(at: destination)
         let result = try await Subprocess.run(URL(fileURLWithPath: "/usr/bin/ditto"),
                                               ["-c", "-k", "--keepParent", path, destination.path])
-        guard result.succeeded else { throw HarborError("Couldn't copy the app's data: \(result.errorOutput)") }
+        guard result.succeeded else { throw DeviceManagerError("Couldn't copy the app's data: \(result.errorOutput)") }
         return destination
     }
 }

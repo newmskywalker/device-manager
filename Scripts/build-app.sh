@@ -1,14 +1,14 @@
 #!/bin/zsh
-# Builds Harbor.app into .build/Harbor.app.  Usage: Scripts/build-app.sh [debug|release]
+# Builds Device Manager.app into .build/Device Manager.app.  Usage: Scripts/build-app.sh [debug|release]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:-release}"
-swift build -c "$CONFIG" --product Harbor
-BIN="$(swift build -c "$CONFIG" --show-bin-path)/Harbor"
-APP=".build/Harbor.app"
+swift build -c "$CONFIG" --product DeviceManager
+BIN="$(swift build -c "$CONFIG" --show-bin-path)/DeviceManager"
+APP=".build/Device Manager.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Harbor"
+cp "$BIN" "$APP/Contents/MacOS/DeviceManager"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 if [[ ! -f Resources/AppIcon.icns ]]; then
   swift Scripts/make-icon.swift Resources/AppIcon.icns >/dev/null

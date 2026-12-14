@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
-import HarborCore
+import DeviceManagerCore
 import Synchronization
 
 /// A fake device that keeps simulated state in memory and draws it on its screen.

@@ -1,23 +1,23 @@
-# Harbor verification (2026-12-12)
+# Device Manager verification (2026-12-12)
 
-Harbor was checked against Device Hub 27.2 on this Mac. Device Hub's menus were read item by item. Each Harbor
+Device Manager was checked against Device Hub 27.2 on this Mac. Device Hub's menus were read item by item. Each Device Manager
 command was then run from the menu bar while watching a Pixel 7 (API 35) emulator through `adb`, plus an emulator made
-just for testing (created, renamed, snapshotted, shut down, reset and removed through Harbor).
+just for testing (created, renamed, snapshotted, shut down, reset and removed through Device Manager).
 
 ## Automated tests
 
 | Suite | Command | Result |
 | --- | --- | --- |
 | Unit (core, GPX, plugin conformance, Android parsing) | `swift test` | 26 passed |
-| Emulator integration | `HARBOR_EMULATOR_AVD=<avd> swift test --filter EmulatorIntegration` | 11 passed on both AVDs |
+| Emulator integration | `DEVICE_MANAGER_EMULATOR_AVD=<avd> swift test --filter EmulatorIntegration` | 11 passed on both AVDs |
 | Unit, after iOS support | `swift test` | 48 passed (core 11, Android 27, iOS 10), including the platform on/off toggle |
-| Simulator integration | `HARBOR_TEST_SIMULATOR=<udid> swift test --filter SimulatorIntegration` | 1 passed (capabilities, frames, Home, apps, appearance) |
+| Simulator integration | `DEVICE_MANAGER_TEST_SIMULATOR=<udid> swift test --filter SimulatorIntegration` | 1 passed (capabilities, frames, Home, apps, appearance) |
 
-The integration suite skips unless `HARBOR_EMULATOR_AVD` is set. It covers capabilities, location (read back through
+The integration suite skips unless `DEVICE_MANAGER_EMULATOR_AVD` is set. It covers capabilities, location (read back through
 gRPC `getGps`), the settings round trip, TalkBack, clipboard, orientation, display frames, buttons,
 apps/reports/info/logs, and memory warning (including the refused repeat). Two tests write to the device and are
-opt-in: `HARBOR_TEST_APK=<apk>` runs the app lifecycle (install, launch, download data, force stop, clear data,
-uninstall), and `HARBOR_TEST_SNAPSHOTS=1` runs snapshot save, load and delete. Point the opt-in tests at a throwaway AVD.
+opt-in: `DEVICE_MANAGER_TEST_APK=<apk>` runs the app lifecycle (install, launch, download data, force stop, clear data,
+uninstall), and `DEVICE_MANAGER_TEST_SNAPSHOTS=1` runs snapshot save, load and delete. Point the opt-in tests at a throwaway AVD.
 
 ## Bugs found and fixed
 
@@ -36,16 +36,16 @@ uninstall), and `HARBOR_TEST_SNAPSHOTS=1` runs snapshot save, load and delete. P
 
 ✅ matches · ≈ Android equivalent · — not applicable to Android · ✗ missing
 
-**Harbor (app) menu**
+**Device Manager (app) menu**
 
-| Device Hub | Harbor | |
+| Device Hub | Device Manager | |
 | --- | --- | --- |
-| Quit | Quit Harbor | ✅ |
+| Quit | Quit Device Manager | ✅ |
 | Quit and Keep Simulators Running | Quit and Keep Devices Running (⌥⌘Q) | ✅ |
 
 **File**
 
-| Device Hub | Harbor | |
+| Device Hub | Device Manager | |
 | --- | --- | --- |
 | New Simulator | New Android Virtual Device… | ≈ tested |
 | Pair Nearby Device… | Pair Android Device over Wi-Fi… | ≈ (no device to pair) |
@@ -54,7 +54,7 @@ uninstall), and `HARBOR_TEST_SNAPSHOTS=1` runs snapshot save, load and delete. P
 
 **Device**
 
-| Device Hub | Harbor | |
+| Device Hub | Device Manager | |
 | --- | --- | --- |
 | Start, Shut Down, Force Shut Down | same, plus Restart | ✅ Start and Shut Down tested |
 | Accessibility: Reduce Motion, Reduce Transparency, Increase Contrast, Show Borders, Increase/Decrease Text Size, VoiceOver | same order; Screen Reader = TalkBack; plus Color Filter | ✅ all tested |
@@ -72,7 +72,7 @@ uninstall), and `HARBOR_TEST_SNAPSHOTS=1` runs snapshot save, load and delete. P
 
 **Controls**
 
-| Device Hub | Harbor | |
+| Device Hub | Device Manager | |
 | --- | --- | --- |
 | Home, Lock, Siri, App Switcher | Home, Lock, Assistant, App Switcher, plus Back | ✅ all tested |
 | Shake | same | ✅ |
@@ -83,7 +83,7 @@ uninstall), and `HARBOR_TEST_SNAPSHOTS=1` runs snapshot save, load and delete. P
 
 **View**
 
-| Device Hub | Harbor | |
+| Device Hub | Device Manager | |
 | --- | --- | --- |
 | Show Tab Bar, Show All Tabs | same (system) | ✅ |
 | Filter | Filter (Show, Sort By, Show Groups) | ✅ |
@@ -105,26 +105,26 @@ afterwards. Other simulators were listed but never touched.
 
 | Feature | How it was checked | Result |
 | --- | --- | --- |
-| Discovery | `harborctl list` | All 27 iOS/iPadOS simulators listed with state and OS, next to the Android emulator |
-| Screen | `harborctl screenshot`, compared with `simctl io screenshot` | 1206×2622 (iOS 27.2) and 1179×2556 (iOS 18.6) frames |
+| Discovery | `dmctl list` | All 27 iOS/iPadOS simulators listed with state and OS, next to the Android emulator |
+| Screen | `dmctl screenshot`, compared with `simctl io screenshot` | 1206×2622 (iOS 27.2) and 1179×2556 (iOS 18.6) frames |
 | Touch | Tapped Settings on the home screen, then a dialog's Cancel button | Opened, dismissed |
 | Scroll | Scrolled the Settings list | Moved down to Screen Time / Privacy |
 | Keyboard | Typed `Wi-Fi & "Café"!` into search | Everything but `é` arrived (by design, see README) |
 | Home, Lock | Pressed both | Home returned to the springboard; Lock dimmed the screen |
 | Appearance, text size | Dark, Extra Extra Large | Both visible on screen |
 | Battery | 42 %, charging | Charging icon in the status bar |
-| Location, shake, memory warning, Face ID match | `harborctl` | Commands succeeded |
-| Info, apps, logs, crash reports | `harborctl` | Model, runtime, display, data path; system apps; live log lines; the simulator's crash reports |
+| Location, shake, memory warning, Face ID match | `dmctl` | Commands succeeded |
+| Info, apps, logs, crash reports | `dmctl` | Model, runtime, display, data path; system apps; live log lines; the simulator's crash reports |
 | Lifecycle | Shut down and started the iOS 18.6 simulator | State went Shut Down → Running, screen streamed again |
 
 **iPhone Duo** (a throwaway Duo, opened and closed with another tool between checks):
 
 | Check | Result |
 | --- | --- |
-| Before the fix | The Duo showed a black screen: Harbor streamed the inner screen, which is dark while the Duo is closed |
+| Before the fix | The Duo showed a black screen: Device Manager streamed the inner screen, which is dark while the Duo is closed |
 | Closed | Outer screen, 1398×2034 |
 | Open | Inner screen turned upright, 2853×2007 landscape |
-| Folding while streaming (`harborctl watch`) | 2853×2007 → 1398×2034 on closing, back to 2853×2007 on opening |
+| Folding while streaming (`dmctl watch`) | 2853×2007 → 1398×2034 on closing, back to 2853×2007 on opening |
 | Your own Duo (read-only screenshot) | Its lit outer screen instead of black |
 | Tap on the open Duo | Landed where clicked (opened the Screen Capture row in Settings) |
 | Home on the Duo | Not delivered: this runtime ignores the older HID path for buttons (Home works on the iPhone 17 simulator, iOS 27.2) |
@@ -134,23 +134,23 @@ afterwards. Other simulators were listed but never touched.
 | Check | How | Result |
 | --- | --- | --- |
 | Hinge message | Unit test against the report Device Hub's hinge slider sends | Byte for byte (152 bytes) |
-| Open, close | `harborctl fold … open/close`, checked with the simulator's posture | 0° ↔ 180°; the stream switched 2853×2007 ↔ 1398×2034 about 4 s later (iOS's fold animation) |
-| Open or Close button | Clicked in Harbor's action bar, both ways | Duo closed onto the outer screen with Settings still open, then reopened |
+| Open, close | `dmctl fold … open/close`, checked with the simulator's posture | 0° ↔ 180°; the stream switched 2853×2007 ↔ 1398×2034 about 4 s later (iOS's fold animation) |
+| Open or Close button | Clicked in Device Manager's action bar, both ways | Duo closed onto the outer screen with Settings still open, then reopened |
 | Home on the Duo | Action bar Home with Safari open (open and closed) | Returned to the home screen (was not delivered before) |
-| Touch on the Duo | Clicked About on the closed Duo in Harbor | Opened About |
-| Rotation | Rotate Right in Harbor, `harborctl rotate` both ways with Safari open | Frames turned to 2622×1206, upright, Dynamic Island on the matching side; Rotate Left came back to portrait |
-| Touch and keys in landscape | Clicked the q key on Safari's landscape keyboard; `harborctl text` | Key landed; text typed |
-| Turns made outside the session | Rotated from a second `harborctl` while `watch` streamed | Stream turned within 2 s |
-| Duo frame | Compared with Device Hub's closed Duo, then opened and closed in Harbor | Closed: square with a spine on the hinge (left) side, rounded on the right, like Device Hub; open: evenly rounded. Device Hub's open Duo wasn't compared (that would have meant opening your Duo) |
-| Fold transition, before | `harborctl watch … --frames` logging every frame while opening and closing | The frame snapped between shapes; on closing, Harbor showed the outer screen, flicked back to the dark inner one for about 200 ms, then returned |
-| Fold transition, after | Same log, 4 open/close rounds over one connection; then a burst of window captures in Harbor | One switch each way, no flick back. In the app the frame morphs between shapes (captured halfway), the picture fills it without stretching, and the spine fades in and out |
+| Touch on the Duo | Clicked About on the closed Duo in Device Manager | Opened About |
+| Rotation | Rotate Right in Device Manager, `dmctl rotate` both ways with Safari open | Frames turned to 2622×1206, upright, Dynamic Island on the matching side; Rotate Left came back to portrait |
+| Touch and keys in landscape | Clicked the q key on Safari's landscape keyboard; `dmctl text` | Key landed; text typed |
+| Turns made outside the session | Rotated from a second `dmctl` while `watch` streamed | Stream turned within 2 s |
+| Duo frame | Compared with Device Hub's closed Duo, then opened and closed in Device Manager | Closed: square with a spine on the hinge (left) side, rounded on the right, like Device Hub; open: evenly rounded. Device Hub's open Duo wasn't compared (that would have meant opening your Duo) |
+| Fold transition, before | `dmctl watch … --frames` logging every frame while opening and closing | The frame snapped between shapes; on closing, Device Manager showed the outer screen, flicked back to the dark inner one for about 200 ms, then returned |
+| Fold transition, after | Same log, 4 open/close rounds over one connection; then a burst of window captures in Device Manager | One switch each way, no flick back. In the app the frame morphs between shapes (captured halfway), the picture fills it without stretching, and the spine fades in and out |
 | Bezel in saved screenshots | Unit tests on the bezel drawing | Hinge corners filled, rounded corners clear |
 | Duo rotation, before | `devicectl device orientation set` in each orientation, closed and open | Reported success; iOS never turned |
 | Duo orientation message | Unit test against the report the simulator's orientation picker sends (read from the simulator's motion log) | Byte for byte (152 bytes, upside down); the others have the captured lengths |
-| Duo rotation, after | Rotate Right ×4, Left ×2 in Harbor, open with Safari; then closed on the home screen | Safari re-laid out in each orientation and the picture stayed upright; closed, the frame turned and came back. Before a fix, turning on a screen iOS doesn't redraw (the home screen) left the picture unturned: Harbor now redraws when its orientation changes |
+| Duo rotation, after | Rotate Right ×4, Left ×2 in Device Manager, open with Safari; then closed on the home screen | Safari re-laid out in each orientation and the picture stayed upright; closed, the frame turned and came back. Before a fix, turning on a screen iOS doesn't redraw (the home screen) left the picture unturned: Device Manager now redraws when its orientation changes |
 | Touch on a turned Duo | Clicked Not Now (landscape) and the address bar (portrait) in Safari | Card dismissed; search opened |
-| Auto appearance | Switched Automatic on in the simulator's Settings and compared its preferences; then `harborctl appearance` dark → automatic → light → automatic | Automatic is `UserInterfaceStyleMode` = 100; each set read back the same, and Settings showed Automatic on after the last one |
-| Sort by state | Relaunched Harbor | The three running devices at the top, then the rest by name |
+| Auto appearance | Switched Automatic on in the simulator's Settings and compared its preferences; then `dmctl appearance` dark → automatic → light → automatic | Automatic is `UserInterfaceStyleMode` = 100; each set read back the same, and Settings showed Automatic on after the last one |
+| Sort by state | Relaunched Device Manager | The three running devices at the top, then the rest by name |
 | Unit tests | `swift test` | 58 passed (18 + 27 + 2 + 11) |
 
 How it was found: Device Hub's open/close comes from a DeviceKit extension that calls CoreDevice's

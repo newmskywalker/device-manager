@@ -3,7 +3,7 @@ import EmulatorProtos
 import Foundation
 import GRPCCore
 import GRPCNIOTransportHTTP2
-import HarborCore
+import DeviceManagerCore
 import SwiftProtobuf
 import Synchronization
 
@@ -264,7 +264,7 @@ final class EmulatorConnection: Sendable {
     }
 
     func checked(_ reply: Android_Emulation_Control_SnapshotPackage) throws {
-        if !reply.success { throw HarborError(reply.err.isEmpty ? "The snapshot operation failed." : String(decoding: reply.err, as: UTF8.self)) }
+        if !reply.success { throw DeviceManagerError(reply.err.isEmpty ? "The snapshot operation failed." : String(decoding: reply.err, as: UTF8.self)) }
     }
 
     func saveSnapshot(_ id: String) async throws {

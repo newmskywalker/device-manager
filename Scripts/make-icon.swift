@@ -1,8 +1,8 @@
-// Draws Harbor's app icon (an original design: a phone outline over a harbor wave) and writes an .icns.
+// Draws Device Manager's app icon (an original design: a phone outline over a wave) and writes an .icns.
 import AppKit
 
 let output = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "AppIcon.icns")
-let iconset = FileManager.default.temporaryDirectory.appendingPathComponent("Harbor-\(UUID().uuidString).iconset")
+let iconset = FileManager.default.temporaryDirectory.appendingPathComponent("DeviceManager-\(UUID().uuidString).iconset")
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 
 func draw(size: CGFloat) -> NSBitmapImageRep {

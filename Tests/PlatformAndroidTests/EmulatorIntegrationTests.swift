@@ -1,18 +1,18 @@
 import Foundation
-import HarborCore
+import DeviceManagerCore
 @testable import PlatformAndroid
 import Testing
 
-/// Runs against a live emulator: `HARBOR_EMULATOR_AVD=Pixel_7_API_35 swift test --filter EmulatorIntegration`.
+/// Runs against a live emulator: `DEVICE_MANAGER_EMULATOR_AVD=Pixel_7_API_35 swift test --filter EmulatorIntegration`.
 /// Every test restores what it changes.
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["HARBOR_EMULATOR_AVD"] != nil))
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["DEVICE_MANAGER_EMULATOR_AVD"] != nil))
 struct EmulatorIntegrationTests {
-    static let avd = ProcessInfo.processInfo.environment["HARBOR_EMULATOR_AVD"] ?? ""
+    static let avd = ProcessInfo.processInfo.environment["DEVICE_MANAGER_EMULATOR_AVD"] ?? ""
 
     func makeSession() async throws -> (AndroidPlatform, AndroidSession) {
         let platform = AndroidPlatform()
         try await platform.activate(context: PluginContext(supportDirectory: FileManager.default.temporaryDirectory
-            .appendingPathComponent("harbor-tests")))
+            .appendingPathComponent("devicemanager-tests")))
         var updates = platform.deviceUpdates().makeAsyncIterator()
         for _ in 0..<40 {
             if let list = await updates.next(),
@@ -84,8 +84,8 @@ struct EmulatorIntegrationTests {
 
     @Test func clipboardAndOrientation() async throws {
         let (platform, session) = try await makeSession()
-        try await session.setClipboard("harbor-test")
-        #expect(try await session.clipboard() == "harbor-test")
+        try await session.setClipboard("devicemanager-test")
+        #expect(try await session.clipboard() == "devicemanager-test")
         try await session.setOrientation(.landscapeRight)
         #expect(try await session.orientation() == .landscapeRight)
         try await session.setOrientation(.portrait)
@@ -136,19 +136,19 @@ struct EmulatorIntegrationTests {
         try await Task.sleep(for: .seconds(1.5))
         #expect(try await session.foregroundPackage() == "com.android.settings")
         try await session.simulateMemoryWarning()
-        // A second warning to the same process is refused by Android; Harbor explains why.
-        await #expect(throws: HarborError.self) { try await session.simulateMemoryWarning() }
+        // A second warning to the same process is refused by Android; Device Manager explains why.
+        await #expect(throws: DeviceManagerError.self) { try await session.simulateMemoryWarning() }
         try await session.press(.home)
         await platform.deactivate(shutdownDevices: false)
     }
 
-    /// Needs HARBOR_TEST_APK: a debuggable APK whose package is app.harbor.probe and whose launcher
+    /// Needs DEVICE_MANAGER_TEST_APK: a debuggable APK whose package is app.devicemanager.probe and whose launcher
     /// activity writes shared preferences on start.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["HARBOR_TEST_APK"] != nil))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DEVICE_MANAGER_TEST_APK"] != nil))
     func appLifecycle() async throws {
         let (platform, session) = try await makeSession()
-        let apk = URL(fileURLWithPath: ProcessInfo.processInfo.environment["HARBOR_TEST_APK"]!)
-        let id = "app.harbor.probe"
+        let apk = URL(fileURLWithPath: ProcessInfo.processInfo.environment["DEVICE_MANAGER_TEST_APK"]!)
+        let id = "app.devicemanager.probe"
         #expect(session.installableFileExtensions.contains("apk"))
         try await session.install([apk])
         let installed = try await session.listApps().first { $0.id == id }
@@ -160,7 +160,7 @@ struct EmulatorIntegrationTests {
         #expect(try await session.foregroundPackage() == id)
         #expect(!(try await session.sh("pidof \(id)")).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("harbor-it-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("devicemanager-it-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let container = try await session.downloadDataContainer(id, to: folder)
@@ -180,11 +180,11 @@ struct EmulatorIntegrationTests {
         await platform.deactivate(shutdownDevices: false)
     }
 
-    /// Writes to the AVD, so it only runs when HARBOR_TEST_SNAPSHOTS=1 (point it at a throwaway AVD).
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["HARBOR_TEST_SNAPSHOTS"] == "1"))
+    /// Writes to the AVD, so it only runs when DEVICE_MANAGER_TEST_SNAPSHOTS=1 (point it at a throwaway AVD).
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DEVICE_MANAGER_TEST_SNAPSHOTS"] == "1"))
     func snapshotSaveLoadDelete() async throws {
         let (platform, session) = try await makeSession()
-        let name = "harbor_it_\(UInt32.random(in: 0...UInt32.max))"
+        let name = "devicemanager_it_\(UInt32.random(in: 0...UInt32.max))"
         try await session.saveSnapshot(named: name)
         #expect(try await session.snapshots().contains { $0.id == name })
         try await session.sh("am start -n com.android.settings/.Settings")

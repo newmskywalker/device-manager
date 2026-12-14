@@ -1,5 +1,5 @@
 import Foundation
-import HarborCore
+import DeviceManagerCore
 
 /// Locates the Android SDK and its tools.
 public struct AndroidSDK: Sendable, Hashable {

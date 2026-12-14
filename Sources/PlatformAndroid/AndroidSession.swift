@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import HarborCore
+import DeviceManagerCore
 import ImageIO
 import Synchronization
 
@@ -28,7 +28,7 @@ public final class AndroidSession: DeviceSession {
         get throws {
             if isVirtual {
                 guard let emulator = platform.emulator(forAVD: key) else {
-                    throw HarborError("The device isn't running.")
+                    throw DeviceManagerError("The device isn't running.")
                 }
                 return emulator.serial
             }
@@ -38,7 +38,7 @@ public final class AndroidSession: DeviceSession {
 
     var emulator: EmulatorConnection {
         get throws {
-            guard isVirtual else { throw HarborError.unsupported("This feature") }
+            guard isVirtual else { throw DeviceManagerError.unsupported("This feature") }
             return try platform.connection(forAVD: key)
         }
     }
@@ -61,12 +61,12 @@ public final class AndroidSession: DeviceSession {
 
 extension AndroidSession: LifecycleControl {
     public func start() async throws {
-        guard isVirtual else { throw HarborError.unsupported("Starting a physical device") }
+        guard isVirtual else { throw DeviceManagerError.unsupported("Starting a physical device") }
         try await platform.startAVD(key)
     }
 
     public func shutdown(force: Bool) async throws {
-        guard isVirtual else { throw HarborError.unsupported("Shutting down a physical device") }
+        guard isVirtual else { throw DeviceManagerError.unsupported("Shutting down a physical device") }
         try await platform.stopAVD(key, force: force)
     }
 
@@ -75,7 +75,7 @@ extension AndroidSession: LifecycleControl {
     }
 
     public func resetContentAndSettings() async throws {
-        guard isVirtual else { throw HarborError.unsupported("Resetting a physical device") }
+        guard isVirtual else { throw DeviceManagerError.unsupported("Resetting a physical device") }
         try await platform.wipeAVD(key)
     }
 
@@ -316,7 +316,7 @@ extension AndroidSession: AccessibilityControl {
         if on {
             let installed = try await sh("pm path com.google.android.marvin.talkback || true")
             guard installed.contains("package:") else {
-                throw HarborError("TalkBack isn't installed on this device.",
+                throw DeviceManagerError("TalkBack isn't installed on this device.",
                                   recovery: "Use a system image with Google APIs or Google Play, or install TalkBack.")
             }
         }
@@ -385,7 +385,7 @@ extension AndroidSession: BatterySimulation {
             return BatteryStatus(level: Int(state.chargeLevel), isCharging: state.charger != .none)
         }
         guard let status = AndroidParsing.battery(try await sh("dumpsys battery")) else {
-            throw HarborError("Couldn't read the battery state.")
+            throw DeviceManagerError("Couldn't read the battery state.")
         }
         return status
     }
@@ -436,12 +436,12 @@ extension AndroidSession: AnimationSpeedControl {
 extension AndroidSession: MemoryWarningSimulation {
     public func simulateMemoryWarning() async throws {
         guard let package = try await foregroundPackage() else {
-            throw HarborError("No app is in the foreground.")
+            throw DeviceManagerError("No app is in the foreground.")
         }
         do {
             try await sh("am send-trim-memory \(package) RUNNING_CRITICAL")
-        } catch let error as HarborError where (error.recovery ?? "").contains("higher trim level") {
-            throw HarborError("\(package) has already received a memory warning.",
+        } catch let error as DeviceManagerError where (error.recovery ?? "").contains("higher trim level") {
+            throw DeviceManagerError("\(package) has already received a memory warning.",
                               recovery: "Android sends each memory warning to a running app only once. "
                                   + "Force stop and relaunch the app to send another.")
         }
@@ -519,7 +519,7 @@ extension AndroidSession: AppManagement {
             + "-c android.intent.category.LAUNCHER \(appID)")
         guard let component = resolved.split(whereSeparator: \.isNewline).last
             .map({ $0.trimmingCharacters(in: .whitespaces) }), component.contains("/") else {
-            throw HarborError("\(appID) has no launcher activity.", recovery: resolved)
+            throw DeviceManagerError("\(appID) has no launcher activity.", recovery: resolved)
         }
         try await sh("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
             + "-f 0x10200000 -n \(component)")
@@ -532,7 +532,7 @@ extension AndroidSession: AppManagement {
     public func downloadDataContainer(_ appID: String, to directory: URL) async throws -> URL {
         let data = try await adb.exec(try serial, "run-as \(appID) tar -cf - .")
         if data.count < 512, let text = String(data: data, encoding: .utf8), text.contains("run-as:") {
-            throw HarborError("Only debuggable apps' data can be downloaded.", recovery: text)
+            throw DeviceManagerError("Only debuggable apps' data can be downloaded.", recovery: text)
         }
         let stamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
             .replacingOccurrences(of: ":", with: ".")
@@ -559,7 +559,7 @@ extension AndroidSession: ReportsProvider {
 
     public func fetchReport(_ report: ReportItem, to directory: URL) async throws -> URL {
         let parts = report.id.split(separator: "|", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { throw HarborError("Invalid report.") }
+        guard parts.count == 2 else { throw DeviceManagerError("Invalid report.") }
         let output = try await sh("dumpsys dropbox --print \(parts[0])")
         // Entries are separated by a line of "=" characters followed by "<timestamp> <tag> (...)".
         let blocks = output.components(separatedBy: "========================================")
@@ -586,7 +586,7 @@ extension AndroidSession: DiagnosticsCollection {
             if !trimmed.isEmpty { progress(trimmed) }
         }
         guard FileManager.default.fileExists(atPath: url.path) else {
-            throw HarborError("The bug report wasn't created.")
+            throw DeviceManagerError("The bug report wasn't created.")
         }
         return url
     }
@@ -637,7 +637,7 @@ extension AndroidSession: DeviceInfoProvider {
 extension AndroidSession: LogStreaming {
     public func logStream() -> AsyncThrowingStream<LogEntry, Error> {
         guard let adb = try? adb, let serial = try? serial else {
-            return AsyncThrowingStream { $0.finish(throwing: HarborError("The device isn't running.")) }
+            return AsyncThrowingStream { $0.finish(throwing: DeviceManagerError("The device isn't running.")) }
         }
         let lines = adb.lines(serial, "logcat -v threadtime -T 300")
         return AsyncThrowingStream { continuation in

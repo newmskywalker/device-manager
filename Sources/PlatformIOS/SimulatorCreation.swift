@@ -1,5 +1,5 @@
 import Foundation
-import HarborCore
+import DeviceManagerCore
 
 /// "New iOS Simulator…": a name, a device type and an iOS runtime, created with `simctl create`.
 struct SimulatorCreator: DeviceCreator {
@@ -15,8 +15,8 @@ struct SimulatorCreator: DeviceCreator {
         let iosRuntimes = runtimes.filter { SimulatorParsing.isSupported($0) && $0.isAvailable != false }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedDescending }
         guard let newest = iosRuntimes.first else {
-            throw HarborError("No iOS simulator runtime is installed.",
-                              recovery: "Download the iOS platform from Harbor's setup banner or Xcode's settings.")
+            throw DeviceManagerError("No iOS simulator runtime is installed.",
+                              recovery: "Download the iOS platform from Device Manager's setup banner or Xcode's settings.")
         }
         let supported = Set(iosRuntimes.flatMap { $0.supportedDeviceTypes ?? [] }.map(\.identifier))
         let deviceTypes = types.filter { supported.contains($0.identifier) }
@@ -39,12 +39,12 @@ struct SimulatorCreator: DeviceCreator {
         let simctl = try platform.requireSimctl()
         let (types, runtimes) = platform.catalog
         guard let typeID = values["type"], let type = types.first(where: { $0.identifier == typeID }) else {
-            throw HarborError("Choose a device type.")
+            throw DeviceManagerError("Choose a device type.")
         }
         guard let runtimeID = values["runtime"], let runtime = runtimes.first(where: { $0.identifier == runtimeID })
-        else { throw HarborError("Choose an OS version.") }
+        else { throw DeviceManagerError("Choose an OS version.") }
         if let supported = runtime.supportedDeviceTypes, !supported.contains(where: { $0.identifier == typeID }) {
-            throw HarborError("\(runtime.name) doesn't support \(type.name).",
+            throw DeviceManagerError("\(runtime.name) doesn't support \(type.name).",
                               recovery: "Choose another OS version or device type.")
         }
         let trimmed = values["name"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

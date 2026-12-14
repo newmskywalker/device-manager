@@ -1,6 +1,6 @@
 import EmulatorProtos
 import Foundation
-import HarborCore
+import DeviceManagerCore
 @testable import PlatformAndroid
 import Testing
 

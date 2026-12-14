@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleExecutable</key><string>Harbor</string>
-    <key>CFBundleIdentifier</key><string>app.harbor.Harbor</string>
+    <key>CFBundleExecutable</key><string>DeviceManager</string>
+    <key>CFBundleIdentifier</key><string>app.devicemanager.DeviceManager</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleName</key><string>Harbor</string>
-    <key>CFBundleDisplayName</key><string>Harbor</string>
+    <key>CFBundleName</key><string>Device Manager</string>
+    <key>CFBundleDisplayName</key><string>Device Manager</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
@@ -16,14 +16,14 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
-    <key>NSLocalNetworkUsageDescription</key><string>Harbor finds Android devices with wireless debugging turned on.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Device Manager finds Android devices with wireless debugging turned on.</string>
     <key>NSBonjourServices</key>
     <array><string>_adb-tls-pairing._tcp</string><string>_adb-tls-connect._tcp</string></array>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
-            <key>CFBundleURLName</key><string>app.harbor.Harbor</string>
-            <key>CFBundleURLSchemes</key><array><string>harbor</string></array>
+            <key>CFBundleURLName</key><string>app.devicemanager.DeviceManager</string>
+            <key>CFBundleURLSchemes</key><array><string>devicemanager</string></array>
         </dict>
     </array>
 </dict>

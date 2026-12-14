@@ -1,15 +1,15 @@
-# Harbor: a Device Hub–class Mac app for Android (and, later, everything else)
+# Device Manager: a Device Hub–class Mac app for Android (and, later, everything else)
 
-*Long-term implementation plan · 2026-12-12 · working name "Harbor" (placeholder; we can't use "Device Hub", which is Apple's product name)*
+*Long-term implementation plan · 2026-12-12 · working name "Device Manager" (placeholder; we can't use "Device Hub", which is Apple's product name)*
 
 ---
 
 ## Build status (2026-12-12)
 
-The first build is in `Harbor/`. It covers M0–M6 and most of M7–M8, and was verified against the `Pixel_7_API_35` emulator.
+The first build is in `Device Manager/`. It covers M0–M6 and most of M7–M8, and was verified against the `Pixel_7_API_35` emulator.
 
 - **Done and checked on the emulator:** live screen (gRPC), touch from the mouse (portrait and landscape), Home and other buttons, appearance, accessibility settings, battery, rotation, clipboard, apps list, device info, reports (dropbox), logcat, snapshots list, screenshot and screen recording from the UI, Liquid Glass chrome.
-- **Verified against Device Hub (same day):** every menu was compared item by item and every Harbor command was run on the emulator. See `Harbor/VERIFICATION.md` for the parity table. Seven bugs were found and fixed: stale Settings inspector, TalkBack toggle, renamed AVDs never showing as running, AVD creation without `JAVA_HOME`, app launch, repeated memory warning, and the snapshot list not refreshing. The menus now follow Device Hub's structure (tabs, New Window, Stay On Top, Quit and Keep Devices Running, Filter, Hide/Show Sidebar and Bezels, Fingerprint naming). An opt-in emulator integration suite (11 tests) runs against a real AVD.
+- **Verified against Device Hub (same day):** every menu was compared item by item and every Device Manager command was run on the emulator. See `Device Manager/VERIFICATION.md` for the parity table. Seven bugs were found and fixed: stale Settings inspector, TalkBack toggle, renamed AVDs never showing as running, AVD creation without `JAVA_HOME`, app launch, repeated memory warning, and the snapshot list not refreshing. The menus now follow Device Hub's structure (tabs, New Window, Stay On Top, Quit and Keep Devices Running, Filter, Hide/Show Sidebar and Bezels, Fingerprint naming). An opt-in emulator integration suite (11 tests) runs against a real AVD.
 - **Built but not yet exercised end to end:** physical devices (no device was attached), wireless pairing, image download during New Virtual Device, bug-report collection, GPX route playback on Android. GPS updates are sent, but Android didn't show the new fix because no app was requesting location.
 - **Still to do:**
   - scrcpy-based mirroring for physical devices (they currently poll `screencap`)
@@ -88,15 +88,15 @@ Taken from Device Hub's live menu bar and accessibility tree, and from DeviceKit
 ### 4.1 Layers (mirrors DeviceKit)
 
 ```
-┌──────────────────────────── Harbor.app (SwiftUI shell) ─────────────────────────────┐
+┌──────────────────────────── Device Manager.app (SwiftUI shell) ─────────────────────────────┐
 │ App scene · Settings scene · MenuBarExtra · URL handler · AppDelegate (sleep/lock)  │
-├─────────────────────────────────── HarborUI ────────────────────────────────────────┤
+├─────────────────────────────────── DeviceManagerUI ────────────────────────────────────────┤
 │ Sidebar · DeviceCanvas · ActionBar · Inspectors · Menus · Banners · Sheets          │
 │ Renders (a) built-in UI driven by capabilities and (b) plugin-contributed descriptors│
-├──────────────── HarborDisplay ───────────────┬──────────── HarborInput ─────────────┤
+├──────────────── DeviceManagerDisplay ───────────────┬──────────── DeviceManagerInput ─────────────┤
 │ Metal renderer, bezel compositor, zoom/fit,  │ pointer→touch mapping, multitouch    │
 │ screenshot, AVAssetWriter recording          │ gestures, keyboard capture (CGEventTap)│
-├──────────────────────────────────── HarborCore ─────────────────────────────────────┤
+├──────────────────────────────────── DeviceManagerCore ─────────────────────────────────────┤
 │ Device model · Capability protocols · PlatformPlugin protocol · PluginRegistry      │
 │ DeviceStore (aggregates plugin streams) · OperationCenter (progress/errors)         │
 │ HubStore (tags, aliases, window state, known Wi-Fi devices) · Preferences           │
@@ -109,7 +109,7 @@ Taken from Device Hub's live menu bar and accessibility tree, and from DeviceKit
 └───────────────┴──────────────────────┴──────────────────────┴───────────────────────┘
 ```
 
-### 4.2 Core abstractions (HarborCore)
+### 4.2 Core abstractions (DeviceManagerCore)
 
 ```swift
 public struct PlatformID: Hashable, Sendable { public let rawValue: String }  // "android", "apple-simulator"
@@ -179,7 +179,7 @@ public struct UIContributions { var menuSections: [MenuSectionDescriptor]
                                 var banners: [BannerDescriptor] }
 ```
 
-The core renders descriptors generically, including multi-selection "Mixed" values, and routes actions back to the plugin. That's how iOS-only features (Profiles) or Android-only features (SMS, sensors) appear without touching HarborUI.
+The core renders descriptors generically, including multi-selection "Mixed" values, and routes actions back to the plugin. That's how iOS-only features (Profiles) or Android-only features (SMS, sensors) appear without touching DeviceManagerUI.
 
 **Process model.** v1 registers plugins statically, one Swift package per platform. Every capability method is `async`, and every payload is `Sendable` + `Codable`, so a later phase can move a plugin out of process (an XPC service per platform) for crash isolation. That would only add a transport, not change the API.
 
@@ -195,17 +195,17 @@ The core renders descriptors generically, including multi-selection "Mixed" valu
 | **Mirroring** | Physical devices: push the bundled `scrcpy-server` to `/data/local/tmp`, run it through `app_process`, tunnel with adb forward. Video goes H.264/H.265 → `VTDecompressionSession` → `CVPixelBuffer`; the control socket carries touch, keys, clipboard and rotation; audio goes Opus/AAC → `AVAudioEngine`. |
 | **AndroidPlatformPlugin** | Maps capabilities to the modules above (table in §5), merges AVD and adb device identity (`emulator-5554` ↔ AVD name), and provides Android contributions (Back/Recents action-bar buttons, logcat, snapshots, telephony). |
 
-### 4.4 Display and input pipeline (HarborDisplay / HarborInput)
+### 4.4 Display and input pipeline (DeviceManagerDisplay / DeviceManagerInput)
 - **Emulator frames:** gRPC `streamScreenshot` (RGBA8888, emitted only when the screen changes). Phase 8 switches to `transport: MMAP` shared memory to remove copy overhead. Frames are uploaded to an `MTLTexture` and drawn in a `CAMetalLayer` view.
 - **Bezels:** a parametric renderer (corner radius, cutout or punch-hole from the display cutout info, button positions), with optional SDK emulator skins (`skin.path`) when they exist. We **don't reuse Apple's bezel assets**.
 - **Zoom:** fit, actual pixels, **physical size** (using the device's DPI from `wm density` / `ro.sf.lcd_density` and the Mac display's PPI), zoom in/out, Command-Option-drag pan.
 - **Pointer → touch:** a click becomes a single touch. Option-drag does pinch, Shift-Option does two-finger pan (same muscle memory as Simulator). The trackpad wheel scrolls. Coordinates are normalized to device pixels taking rotation into account.
-- **Keyboard:** normal focus-based key forwarding, plus **Capture Keyboard** (a `CGEventTap` that forwards ⌘-shortcuts too; needs Accessibility permission) and optional `EnableSecureEventInput` for "secure keyboard entry". A Mac-keycode → Android-keycode table lives in HarborInput; the platform plugin translates further.
+- **Keyboard:** normal focus-based key forwarding, plus **Capture Keyboard** (a `CGEventTap` that forwards ⌘-shortcuts too; needs Accessibility permission) and optional `EnableSecureEventInput` for "secure keyboard entry". A Mac-keycode → Android-keycode table lives in DeviceManagerInput; the platform plugin translates further.
 - **Recording and screenshots** are host-side, taken from the frame stream (AVAssetWriter HEVC/H.264, with audio when the platform supplies it). This works the same for every platform, and native capture is used only as a fallback.
 
 ### 4.5 Persistence and settings
 - `UserDefaults` (via `@AppStorage`) for app Settings: stop devices on quit, keyboard prefs, capture location, copy after capture, default zoom.
-- `HubStore` actor writing JSON to `~/Library/Application Support/Harbor/` for tags, aliases of physical devices, known Wi-Fi devices, per-device window and zoom state, GPX library, and sidebar sort/filter.
+- `HubStore` actor writing JSON to `~/Library/Application Support/Device Manager/` for tags, aliases of physical devices, known Wi-Fi devices, per-device window and zoom state, GPX library, and sidebar sort/filter.
 
 ---
 
@@ -281,7 +281,7 @@ Columns: what Device Hub offers, then how we do it on an **Emulator (E)** and on
 Estimates assume 1–2 engineers. Each milestone ends with a demo against `Pixel_7_API_35` (and later a real phone).
 
 ### M0 — Foundations (≈2 wks)
-- Xcode project `Harbor.xcodeproj` (app + MenuBarExtra helper target) and local SPM packages: `HarborCore`, `HarborUI`, `HarborDisplay`, `HarborInput`, `PlatformFake`, `PlatformAndroid`.
+- Xcode project `DeviceManager.xcodeproj` (app + MenuBarExtra helper target) and local SPM packages: `DeviceManagerCore`, `DeviceManagerUI`, `DeviceManagerDisplay`, `DeviceManagerInput`, `PlatformFake`, `PlatformAndroid`.
 - Core types (§4.2), `PluginRegistry`, `DeviceStore`, `OperationCenter`, `HubStore`.
 - **PlatformFake**: in-memory devices with scripted state changes and synthetic frames. It powers SwiftUI previews, UI tests, and the **platform conformance test suite** that every plugin must pass.
 - CI: `xcodebuild test`, SwiftLint/format, protobuf codegen step.
@@ -331,7 +331,7 @@ Estimates assume 1–2 engineers. Each milestone ends with a demo against `Pixel
 ### M7 — Capture, app shell and integrations (≈2 wks)
 - Screenshot with/without bezel, copy to clipboard, "saved" banner with context menu; screen recording with audio.
 - Settings window (General, Keyboard, Screen Capture); Quit / Quit and Keep Devices Running; sleep and screen-lock suspend/resume.
-- MenuBarExtra (device list + quick actions) with an `SMAppService` login item; `harbor://` URL scheme (`harbor://device/<id>/start`, `…/screenshot`, `…/location?lat=&lon=`); user notifications; Dock menu.
+- MenuBarExtra (device list + quick actions) with an `SMAppService` login item; `devicemanager://` URL scheme (`devicemanager://device/<id>/start`, `…/screenshot`, `…/location?lat=&lon=`); user notifications; Dock menu.
 - **Exit:** a parity checklist against Device Hub's menus is all green, apart from the deliberate "—" rows.
 
 ### M8 — Hardening and release (≈3 wks)
@@ -345,19 +345,19 @@ Estimates assume 1–2 engineers. Each milestone ends with a demo against `Pixel
 - Wear OS emulator pairing (matches Pair Apple Watch); Android TV D-pad action bar; Android Auto DHU launcher (matches CarPlay Simulator); XR emulator options.
 
 ### M10 — Apple Simulator platform plugin (the abstraction payoff) (≈4–6 wks)
-- `PlatformAppleSimulator` package built only on HarborCore. Lifecycle, creation and runtimes come from `xcrun simctl` (`list -j --json`, `create/clone/rename/delete/erase`, `runtime`); controls from `simctl ui appearance|content_size|increase_contrast`, `location set|run`, `io screenshot|recordVideo`, `pbcopy/pbpaste`, `privacy`, `push`, `status_bar`, `install/uninstall/launch/listapps`, `get_app_container`, `keychain`, `spawn log stream`.
+- `PlatformAppleSimulator` package built only on DeviceManagerCore. Lifecycle, creation and runtimes come from `xcrun simctl` (`list -j --json`, `create/clone/rename/delete/erase`, `runtime`); controls from `simctl ui appearance|content_size|increase_contrast`, `location set|run`, `io screenshot|recordVideo`, `pbcopy/pbpaste`, `privacy`, `push`, `status_bar`, `install/uninstall/launch/listapps`, `get_app_container`, `keychain`, `spawn log stream`.
 - **Spike first:** live framebuffer and input injection have no public API. Options are (a) the private CoreSimulator/SimulatorKit IOSurface + HID path (as Meta's MIT-licensed `idb` does), or (b) hand off to Simulator.app / Device Hub. Pick one based on the spike; isolate it behind `DisplayStreaming` / `TouchInput` so the rest of the plugin is public-API-only.
-- **Acceptance criterion for the whole architecture:** adding this plugin requires **no changes** to HarborCore, HarborUI or HarborDisplay beyond one registration line, and it passes the conformance suite.
+- **Acceptance criterion for the whole architecture:** adding this plugin requires **no changes** to DeviceManagerCore, DeviceManagerUI or DeviceManagerDisplay beyond one registration line, and it passes the conformance suite.
 
 ### M11 (optional) — Out-of-process plugins and automation
 - Move each platform into an XPC service (crash isolation, independent updates).
-- `harbor` CLI and App Intents / Shortcuts over the same capability layer, for scripting and CI.
+- `dmctl` CLI and App Intents / Shortcuts over the same capability layer, for scripting and CI.
 
 ---
 
 ## 7. Verification strategy
 - **Unit tests** (Swift Testing): ADB protocol framing (golden byte fixtures), AVD ini parsing, `sdkmanager` output parsing, keycode maps, coordinate transforms (rotation × zoom × bezel), GPX parsing and route timing, descriptor rendering, multi-selection Mixed values.
-- **Conformance suite** in `HarborCoreTesting`: one generic test set run against every plugin (PlatformFake in CI; Android when an emulator is available). Each declared capability must round-trip (set → read back), lifecycle transitions must be legal, events must be ordered.
+- **Conformance suite** in `DeviceManagerCoreTesting`: one generic test set run against every plugin (PlatformFake in CI; Android when an emulator is available). Each declared capability must round-trip (set → read back), lifecycle transitions must be legal, events must be ordered.
 - **Android integration tests** (run locally or on a macOS CI runner with the SDK) against a headless `Pixel_7_API_35`: boot → first frame within N s; tap at a known point and confirm the frame changed; set battery 25 → `dumpsys battery` shows 25; dark mode → `cmd uimode night` = yes; location → `dumpsys location` last fix; font scale → `settings get system font_scale`; clipboard round-trip; install, launch and uninstall a fixture APK; bugreport produces a zip.
 - **UI tests** (XCUITest) on PlatformFake: sidebar filtering, inspector disabled states ("Select a device that supports…"), menus enabling and disabling by capability, window/tab flows.
 - **Performance benchmarks:** frames per second, end-to-end input latency (tap → changed frame), CPU and GPU use at idle and while streaming; tracked per release with `xctrace`.
@@ -383,15 +383,15 @@ Estimates assume 1–2 engineers. Each milestone ends with a demo against `Pixel
 ## 9. Proposed repository layout
 
 ```
-Harbor/
-├─ Harbor.xcodeproj
-├─ App/                         HarborApp.swift, AppDelegate.swift, SettingsScene/, MenuBarExtra/, URLRouter.swift
+Device Manager/
+├─ DeviceManager.xcodeproj
+├─ App/                         DeviceManagerApp.swift, AppDelegate.swift, SettingsScene/, MenuBarExtra/, URLRouter.swift
 ├─ Packages/
-│  ├─ HarborCore/               Model/ (DeviceSnapshot, DeviceState…), Capabilities/, Plugin/ (PlatformPlugin, PluginRegistry),
+│  ├─ DeviceManagerCore/               Model/ (DeviceSnapshot, DeviceState…), Capabilities/, Plugin/ (PlatformPlugin, PluginRegistry),
 │  │                            Store/ (DeviceStore, HubStore), Operations/, Testing/ (conformance suite)
-│  ├─ HarborUI/                 Sidebar/, Canvas/, ActionBar/, Inspectors/{Info,Settings,Apps,Reports}/, Menus/, Banners/, Descriptors/
-│  ├─ HarborDisplay/            MetalDisplayView, BezelRenderer, ZoomModel, Recorder, ScreenshotService
-│  ├─ HarborInput/              PointerToTouchMapper, KeyboardCapture (CGEventTap), KeyCodeTables
+│  ├─ DeviceManagerUI/                 Sidebar/, Canvas/, ActionBar/, Inspectors/{Info,Settings,Apps,Reports}/, Menus/, Banners/, Descriptors/
+│  ├─ DeviceManagerDisplay/            MetalDisplayView, BezelRenderer, ZoomModel, Recorder, ScreenshotService
+│  ├─ DeviceManagerInput/              PointerToTouchMapper, KeyboardCapture (CGEventTap), KeyCodeTables
 │  ├─ PlatformFake/
 │  ├─ PlatformAndroid/
 │  │  ├─ AndroidSDK/            SDKLocator, AVDCatalog, SDKManager, AVDManager, EmulatorLauncher

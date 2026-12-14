@@ -1,5 +1,5 @@
 import Foundation
-import HarborCore
+import DeviceManagerCore
 
 /// Pure parsers for adb/shell output. Kept free of I/O so they can be unit-tested.
 public enum AndroidParsing {

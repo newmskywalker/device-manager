@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import HarborCore
+import DeviceManagerCore
 import ObjectiveC
 import Synchronization
 import XPC
@@ -99,7 +99,7 @@ final class IndigoConnection: @unchecked Sendable {
 
     private func send(_ type: String, _ fields: [String: UInt64], data: [String: Data] = [:],
                       objects: [String: xpc_object_t] = [:]) async throws {
-        guard isValid else { throw HarborError("Lost the connection to the simulator's input.") }
+        guard isValid else { throw DeviceManagerError("Lost the connection to the simulator's input.") }
         let age = ContinuousClock.now - opened
         if age < Self.warmUp { try await Task.sleep(for: Self.warmUp - age) }
         post(type, fields, data: data, objects: objects)

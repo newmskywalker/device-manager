@@ -1,5 +1,5 @@
 import Foundation
-import HarborCore
+import DeviceManagerCore
 import Synchronization
 
 /// Properties read once from a connected device.
@@ -50,8 +50,8 @@ public final class AndroidPlatform: PlatformPlugin {
 
     func adb() throws -> ADBClient {
         guard let adb = state.withLock({ $0.adb }) else {
-            throw HarborError("Android platform tools aren't installed.",
-                              recovery: "Install them from Harbor's setup banner or with sdkmanager \"platform-tools\".")
+            throw DeviceManagerError("Android platform tools aren't installed.",
+                              recovery: "Install them from Device Manager's setup banner or with sdkmanager \"platform-tools\".")
         }
         return adb
     }
@@ -146,7 +146,7 @@ public final class AndroidPlatform: PlatformPlugin {
             return [SetupIssue(
                 id: "android.sdk", title: "Android SDK Not Found",
                 message: "Install the Android command-line tools (for example `brew install --cask android-commandlinetools`) "
-                    + "or choose the SDK location in Harbor Settings › Platforms.")]
+                    + "or choose the SDK location in Device Manager Settings › Platforms.")]
         }
         var issues: [SetupIssue] = []
         if !sdk.hasPlatformTools {
@@ -176,7 +176,7 @@ public final class AndroidPlatform: PlatformPlugin {
         }
         tasks.forEach { $0.cancel() }
         if shutdownDevices {
-            // Only stop emulators that Harbor started.
+            // Only stop emulators that Device Manager started.
             for (name, pid) in launched where kill(pid, 0) == 0 {
                 if let emulator = state.withLock({ $0.emulators[name] }), let adb {
                     _ = try? await adb.cli(["-s", emulator.serial, "emu", "kill"])
@@ -376,7 +376,7 @@ public final class AndroidPlatform: PlatformPlugin {
     func props(serial: String) -> DeviceProps? { state.withLock { $0.props[serial] } }
 
     func connection(forAVD name: String) throws -> EmulatorConnection {
-        guard let emulator = emulator(forAVD: name) else { throw HarborError("\(name) isn't running.") }
+        guard let emulator = emulator(forAVD: name) else { throw DeviceManagerError("\(name) isn't running.") }
         if let existing = state.withLock({ $0.connections[emulator.pid] }) { return existing }
         let connection = try EmulatorConnection(emulator: emulator)
         state.withLock { $0.connections[emulator.pid] = connection }
@@ -384,7 +384,7 @@ public final class AndroidPlatform: PlatformPlugin {
     }
 
     func startAVD(_ name: String, arguments extra: [String] = [], showWindow: Bool = false) async throws {
-        guard let sdk, sdk.hasEmulator else { throw HarborError("The Android Emulator isn't installed.") }
+        guard let sdk, sdk.hasEmulator else { throw DeviceManagerError("The Android Emulator isn't installed.") }
         guard emulator(forAVD: name) == nil else { return }
         if state.withLock({ $0.starting[name] != nil }) { return }
         let logDirectory = state.withLock { $0.supportDirectory } ?? FileManager.default.temporaryDirectory
@@ -405,7 +405,7 @@ public final class AndroidPlatform: PlatformPlugin {
             publish()
             let tail = ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
                 .split(whereSeparator: \.isNewline).suffix(6).joined(separator: "\n")
-            throw HarborError("The emulator for “\(name)” quit unexpectedly.", recovery: tail)
+            throw DeviceManagerError("The emulator for “\(name)” quit unexpectedly.", recovery: tail)
         }
     }
 
@@ -431,7 +431,7 @@ public final class AndroidPlatform: PlatformPlugin {
     }
 
     func wipeAVD(_ name: String) async throws {
-        guard let avd = avd(named: name) else { throw HarborError("“\(name)” no longer exists.") }
+        guard let avd = avd(named: name) else { throw DeviceManagerError("“\(name)” no longer exists.") }
         let wasRunning = emulator(forAVD: name) != nil
         if wasRunning { try await stopAVD(name, force: false) }
         let fm = FileManager.default
@@ -450,7 +450,7 @@ public final class AndroidPlatform: PlatformPlugin {
     /// Edits one `config.ini` key in place, keeping the file's other lines and order.
     /// Hardware changes take effect the next time the device starts.
     func setAVDConfig(_ name: String, key: String, value: String) throws {
-        guard let avd = avd(named: name) else { throw HarborError("“\(name)” no longer exists.") }
+        guard let avd = avd(named: name) else { throw DeviceManagerError("“\(name)” no longer exists.") }
         let configURL = avd.directory.appendingPathComponent("config.ini")
         let text = try String(contentsOf: configURL, encoding: .utf8)
         var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
@@ -467,7 +467,7 @@ public final class AndroidPlatform: PlatformPlugin {
 
     func deleteAVD(_ name: String) async throws {
         guard let avd = avd(named: name) else { return }
-        if emulator(forAVD: name) != nil { throw HarborError("Shut down “\(avd.displayName)” before removing it.") }
+        if emulator(forAVD: name) != nil { throw DeviceManagerError("Shut down “\(avd.displayName)” before removing it.") }
         if let sdk, let avdmanager = sdk.tool("avdmanager") {
             let result = try await Subprocess.run(avdmanager, ["delete", "avd", "-n", name], environment: sdk.environment)
             if !result.succeeded {
@@ -492,7 +492,7 @@ public final class AndroidPlatform: PlatformPlugin {
 
     func installPackages(_ packages: [String], progress: @escaping @Sendable (String) -> Void) async throws {
         guard let sdk, let sdkmanager = sdk.tool("sdkmanager") else {
-            throw HarborError("sdkmanager wasn't found.", recovery: "Install the Android command-line tools.")
+            throw DeviceManagerError("sdkmanager wasn't found.", recovery: "Install the Android command-line tools.")
         }
         progress("Downloading \(packages.joined(separator: ", "))…")
         // Accept licenses non-interactively; the user chose to install these packages.
@@ -502,7 +502,7 @@ public final class AndroidPlatform: PlatformPlugin {
         let result = try await Subprocess.run(sdkmanager, ["--sdk_root=\(sdk.root.path)"] + packages,
                                               environment: sdk.environment, input: yes)
         if !result.succeeded {
-            throw HarborError("Couldn't install \(packages.joined(separator: ", ")).",
+            throw DeviceManagerError("Couldn't install \(packages.joined(separator: ", ")).",
                               recovery: result.errorOutput.split(whereSeparator: \.isNewline).suffix(4).joined(separator: "\n"))
         }
     }
@@ -510,7 +510,7 @@ public final class AndroidPlatform: PlatformPlugin {
     func createAVD(name: String, profile: String, image: SystemImage, progress: @escaping @Sendable (String) -> Void)
         async throws {
         guard let sdk, let avdmanager = sdk.tool("avdmanager") else {
-            throw HarborError("avdmanager wasn't found.", recovery: "Install the Android command-line tools.")
+            throw DeviceManagerError("avdmanager wasn't found.", recovery: "Install the Android command-line tools.")
         }
         if !image.installed { try await installPackages([image.id], progress: progress) }
         progress("Creating \(name)…")
@@ -520,7 +520,7 @@ public final class AndroidPlatform: PlatformPlugin {
         if !result.succeeded {
             let lines = (result.errorOutput + "\n" + result.output).split(whereSeparator: \.isNewline)
             let errors = lines.filter { $0.localizedCaseInsensitiveContains("error") }
-            throw HarborError("Couldn't create the virtual device.",
+            throw DeviceManagerError("Couldn't create the virtual device.",
                               recovery: (errors.isEmpty ? Array(lines.suffix(4)) : errors).joined(separator: "\n"))
         }
         // Enable the host keyboard and set the display name.

@@ -1,5 +1,5 @@
 import Foundation
-import HarborCore
+import DeviceManagerCore
 
 /// Runs Xcode's `simctl`.
 struct Simctl: Sendable {
@@ -35,7 +35,7 @@ struct Simctl: Sendable {
         let result = try await Subprocess.run(executable, arguments, input: input)
         guard result.succeeded else {
             let message = Simctl.errorMessage(result.errorOutput.isEmpty ? result.output : result.errorOutput)
-            throw HarborError(message.isEmpty ? "simctl \(arguments.first ?? "") failed." : message)
+            throw DeviceManagerError(message.isEmpty ? "simctl \(arguments.first ?? "") failed." : message)
         }
         return result
     }
@@ -57,7 +57,7 @@ struct Simctl: Sendable {
     func orientation(_ udid: String) async throws -> DeviceOrientation {
         let result = try await devicectl(["device", "orientation", "get", "--device", udid, "--json-output", "-", "-q", "--timeout", "5"])
         guard let orientation = SimulatorParsing.orientation(fromDevicectlJSON: result.stdout) else {
-            throw HarborError("Couldn't read the simulator's orientation.")
+            throw DeviceManagerError("Couldn't read the simulator's orientation.")
         }
         return orientation
     }
@@ -71,7 +71,7 @@ struct Simctl: Sendable {
         let result = try await Subprocess.run(devicectlExecutable, arguments)
         guard result.succeeded else {
             let message = Simctl.errorMessage(result.errorOutput.isEmpty ? result.output : result.errorOutput)
-            throw HarborError(message.isEmpty ? "devicectl couldn't turn the simulator." : message)
+            throw DeviceManagerError(message.isEmpty ? "devicectl couldn't turn the simulator." : message)
         }
         return result
     }

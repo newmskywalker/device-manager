@@ -1,7 +1,7 @@
 import AppKit
 import CoreVideo
 import Foundation
-import HarborCore
+import DeviceManagerCore
 import IOSurface
 import ObjectiveC
 import Synchronization
@@ -10,7 +10,7 @@ import Synchronization
 /// offer: the live framebuffer, touch/button/keyboard input and memory warnings.
 ///
 /// The frameworks are private, so they're loaded at runtime and called through the Objective-C runtime. If they
-/// can't be loaded (no Xcode, or an Xcode that changed them) the bridge is `nil` and Harbor falls back to what
+/// can't be loaded (no Xcode, or an Xcode that changed them) the bridge is `nil` and Device Manager falls back to what
 /// `simctl` can do.
 final class SimulatorBridge: @unchecked Sendable {
     typealias MouseFn = @convention(c) (UnsafeMutablePointer<CGPoint>?, UnsafeMutablePointer<CGPoint>?, UInt32, UInt,
@@ -71,25 +71,25 @@ final class SimulatorBridge: @unchecked Sendable {
     }
 
     func makeHIDClient(udid: String) throws -> SimulatorHIDClient {
-        guard let device = device(udid: udid) else { throw HarborError("The simulator isn't available.") }
+        guard let device = device(udid: udid) else { throw DeviceManagerError("The simulator isn't available.") }
         let initSelector = NSSelectorFromString("initWithDevice:error:")
         typealias InitFn = @convention(c) (AnyObject, Selector, AnyObject, UnsafeMutablePointer<NSError?>?)
             -> Unmanaged<AnyObject>?
         guard let allocated = (hidClientClass as? NSObject.Type)?.perform(NSSelectorFromString("alloc"))?
                 .takeUnretainedValue(),
               let imp = class_getMethodImplementation(hidClientClass, initSelector)
-        else { throw HarborError("Simulator input isn't available in this version of Xcode.") }
+        else { throw DeviceManagerError("Simulator input isn't available in this version of Xcode.") }
         var error: NSError?
         guard let client = unsafeBitCast(imp, to: InitFn.self)(allocated, initSelector, device, &error)?
                 .takeRetainedValue()
-        else { throw error ?? HarborError("Couldn't connect to the simulator's input.") }
+        else { throw error ?? DeviceManagerError("Couldn't connect to the simulator's input.") }
         return try SimulatorHIDClient(client: client, clientClass: hidClientClass)
     }
 
     func simulateMemoryWarning(udid: String) throws {
-        guard let device = device(udid: udid) else { throw HarborError("The simulator isn't available.") }
+        guard let device = device(udid: udid) else { throw DeviceManagerError("The simulator isn't available.") }
         let selector = NSSelectorFromString("simulateMemoryWarning")
-        guard device.responds(to: selector) else { throw HarborError.unsupported("memory warnings") }
+        guard device.responds(to: selector) else { throw DeviceManagerError.unsupported("memory warnings") }
         device.perform(selector)
     }
 
@@ -119,11 +119,11 @@ final class SimulatorHIDClient: @unchecked Sendable {
     private let client: AnyObject
     private let sendFn: SendFn
     private let sendSelector = NSSelectorFromString("sendWithMessage:freeWhenDone:completionQueue:completion:")
-    private let queue = DispatchQueue(label: "harbor.simulator.hid")
+    private let queue = DispatchQueue(label: "devicemanager.simulator.hid")
 
     init(client: AnyObject, clientClass: AnyClass) throws {
         guard let imp = class_getMethodImplementation(clientClass, sendSelector) else {
-            throw HarborError("Simulator input isn't available in this version of Xcode.")
+            throw DeviceManagerError("Simulator input isn't available in this version of Xcode.")
         }
         self.client = client
         self.sendFn = unsafeBitCast(imp, to: SendFn.self)
@@ -131,7 +131,7 @@ final class SimulatorHIDClient: @unchecked Sendable {
 
     /// Sends a message created by an `IndigoHIDMessageFor…` function; the client frees it.
     func send(_ message: UnsafeMutableRawPointer?) async throws {
-        guard let message else { throw HarborError("Couldn't create the input event.") }
+        guard let message else { throw DeviceManagerError("Couldn't create the input event.") }
         let client = client, sendFn = sendFn, selector = sendSelector, queue = queue
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             sendFn(client, selector, message, true, queue) { error in

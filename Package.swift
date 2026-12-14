@@ -4,12 +4,12 @@ import PackageDescription
 let uiSettings: [SwiftSetting] = [.defaultIsolation(MainActor.self)]
 
 let package = Package(
-    name: "Harbor",
+    name: "DeviceManager",
     platforms: [.macOS(.v26)],
     products: [
-        .executable(name: "Harbor", targets: ["Harbor"]),
-        .library(name: "HarborCore", targets: ["HarborCore"]),
-        .executable(name: "harborctl", targets: ["harborctl"]),
+        .executable(name: "DeviceManager", targets: ["DeviceManager"]),
+        .library(name: "DeviceManagerCore", targets: ["DeviceManagerCore"]),
+        .executable(name: "dmctl", targets: ["dmctl"]),
     ],
     dependencies: [
         .package(url: "https://github.com/grpc/grpc-swift-2.git", from: "2.4.0"),
@@ -19,7 +19,7 @@ let package = Package(
     ],
     targets: [
         // Platform-neutral domain model, capability protocols, plugin registry and stores.
-        .target(name: "HarborCore"),
+        .target(name: "DeviceManagerCore"),
 
         // Code generated from the Android emulator's .proto files (Scripts/generate-protos.sh).
         .target(
@@ -36,32 +36,32 @@ let package = Package(
         .target(
             name: "PlatformAndroid",
             dependencies: [
-                "HarborCore", "EmulatorProtos",
+                "DeviceManagerCore", "EmulatorProtos",
                 .product(name: "GRPCCore", package: "grpc-swift-2"),
                 .product(name: "GRPCNIOTransportHTTP2", package: "grpc-swift-nio-transport"),
             ]
         ),
 
         // iOS platform plugin: Xcode's iOS simulators via simctl and the simulator frameworks.
-        .target(name: "PlatformIOS", dependencies: ["HarborCore"]),
+        .target(name: "PlatformIOS", dependencies: ["DeviceManagerCore"]),
 
         // In-memory platform used for previews, UI development and conformance tests.
-        .target(name: "PlatformFake", dependencies: ["HarborCore"]),
+        .target(name: "PlatformFake", dependencies: ["DeviceManagerCore"]),
 
         // SwiftUI/AppKit user interface, display rendering and input mapping.
-        .target(name: "HarborUI", dependencies: ["HarborCore"], swiftSettings: uiSettings),
+        .target(name: "DeviceManagerUI", dependencies: ["DeviceManagerCore"], swiftSettings: uiSettings),
 
         // The app.
         .executableTarget(
-            name: "Harbor",
-            dependencies: ["HarborCore", "HarborUI", "PlatformAndroid", "PlatformIOS", "PlatformFake"],
+            name: "DeviceManager",
+            dependencies: ["DeviceManagerCore", "DeviceManagerUI", "PlatformAndroid", "PlatformIOS", "PlatformFake"],
             swiftSettings: uiSettings
         ),
 
-        .executableTarget(name: "harborctl", dependencies: ["HarborCore", "PlatformAndroid", "PlatformIOS"]),
-        .testTarget(name: "HarborCoreTests", dependencies: ["HarborCore", "PlatformFake"]),
-        .testTarget(name: "PlatformIOSTests", dependencies: ["PlatformIOS", "HarborCore"]),
-        .testTarget(name: "HarborUITests", dependencies: ["HarborUI", "HarborCore"], swiftSettings: uiSettings),
-        .testTarget(name: "PlatformAndroidTests", dependencies: ["PlatformAndroid", "HarborCore", "EmulatorProtos"]),
+        .executableTarget(name: "dmctl", dependencies: ["DeviceManagerCore", "PlatformAndroid", "PlatformIOS"]),
+        .testTarget(name: "DeviceManagerCoreTests", dependencies: ["DeviceManagerCore", "PlatformFake"]),
+        .testTarget(name: "PlatformIOSTests", dependencies: ["PlatformIOS", "DeviceManagerCore"]),
+        .testTarget(name: "DeviceManagerUITests", dependencies: ["DeviceManagerUI", "DeviceManagerCore"], swiftSettings: uiSettings),
+        .testTarget(name: "PlatformAndroidTests", dependencies: ["PlatformAndroid", "DeviceManagerCore", "EmulatorProtos"]),
     ]
 )

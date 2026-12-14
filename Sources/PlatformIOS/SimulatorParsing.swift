@@ -1,5 +1,5 @@
 import Foundation
-import HarborCore
+import DeviceManagerCore
 
 /// `simctl list --json` output.
 struct SimctlList: Decodable, Sendable {
@@ -188,7 +188,7 @@ enum SimulatorParsing {
         }
     }
 
-    /// Runtimes that Harbor shows: iOS (which includes iPadOS devices).
+    /// Runtimes that Device Manager shows: iOS (which includes iPadOS devices).
     static func isSupported(_ runtime: SimRuntime) -> Bool {
         let platform = runtime.platform ?? runtime.name.components(separatedBy: " ").first ?? ""
         return platform == "iOS"

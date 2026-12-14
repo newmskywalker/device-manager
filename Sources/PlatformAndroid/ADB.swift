@@ -1,5 +1,5 @@
 import Foundation
-import HarborCore
+import DeviceManagerCore
 import Network
 import Synchronization
 
@@ -55,7 +55,7 @@ public struct ADBClient: Sendable {
 
     public func startServer() async throws {
         let result = try await Subprocess.run(adbPath, ["start-server"])
-        if !result.succeeded { throw HarborError("Couldn't start the adb server.", recovery: result.errorOutput) }
+        if !result.succeeded { throw DeviceManagerError("Couldn't start the adb server.", recovery: result.errorOutput) }
     }
 
     func connect() async throws -> ADBSocket {
@@ -159,7 +159,7 @@ public struct ADBClient: Sendable {
         let result = try await shell(serial, command)
         if result.exitCode != 0 {
             let message = [result.stderr, result.stdout].first { !$0.isEmpty } ?? "exit status \(result.exitCode)"
-            throw HarborError("`\(command)` failed.", recovery: message.trimmingCharacters(in: .whitespacesAndNewlines))
+            throw DeviceManagerError("`\(command)` failed.", recovery: message.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return result.stdout
     }
@@ -211,12 +211,12 @@ public struct ADBClient: Sendable {
             offset += chunk.count
         }
         try await socket.send(syncHeader("DONE", UInt32(Date.now.timeIntervalSince1970)))
-        guard let reply = try await socket.read(exactly: 8) else { throw HarborError("Push failed: connection closed.") }
+        guard let reply = try await socket.read(exactly: 8) else { throw DeviceManagerError("Push failed: connection closed.") }
         let id = String(decoding: reply.prefix(4), as: UTF8.self)
         if id != "OKAY" {
             let length = Int(reply.loadLittleEndianUInt32(at: 4))
             let message = try await socket.read(exactly: length).map { String(decoding: $0, as: UTF8.self) } ?? ""
-            throw HarborError("Push failed.", recovery: message)
+            throw DeviceManagerError("Push failed.", recovery: message)
         }
     }
 
@@ -236,8 +236,8 @@ public struct ADBClient: Sendable {
             case "DONE": return result
             case "FAIL":
                 let message = try await socket.read(exactly: length).map { String(decoding: $0, as: UTF8.self) } ?? ""
-                throw HarborError("Couldn't read \(remote).", recovery: message)
-            default: throw HarborError("Unexpected sync reply \(id).")
+                throw DeviceManagerError("Couldn't read \(remote).", recovery: message)
+            default: throw DeviceManagerError("Unexpected sync reply \(id).")
             }
         }
         return result
@@ -257,7 +257,7 @@ public struct ADBClient: Sendable {
         let result = try await Subprocess.run(adbPath, arguments)
         let output = result.output + result.errorOutput
         if !result.succeeded || output.contains("error:") || output.hasPrefix("Failed") {
-            throw HarborError("adb \(arguments.first ?? "") failed.",
+            throw DeviceManagerError("adb \(arguments.first ?? "") failed.",
                               recovery: output.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return output
@@ -269,7 +269,7 @@ public struct ADBClient: Sendable {
 /// An async wrapper around a TCP connection to the adb server.
 final class ADBSocket: @unchecked Sendable {
     private let connection: NWConnection
-    private let queue = DispatchQueue(label: "harbor.adb.socket")
+    private let queue = DispatchQueue(label: "devicemanager.adb.socket")
     private let opened = Mutex(false)
 
     init(host: String, port: UInt16) {
@@ -295,7 +295,7 @@ final class ADBSocket: @unchecked Sendable {
                 case .waiting(let error):
                     self?.connection.cancel()
                     resume(.failure(error))
-                case .cancelled: resume(.failure(HarborError("The adb server isn't running.")))
+                case .cancelled: resume(.failure(DeviceManagerError("The adb server isn't running.")))
                 default: break
                 }
             }
@@ -347,22 +347,22 @@ final class ADBSocket: @unchecked Sendable {
     func request(_ request: String) async throws {
         let body = Data(request.utf8)
         try await send(Data(String(format: "%04x", body.count).utf8) + body)
-        guard let status = try await read(exactly: 4) else { throw HarborError("The adb server closed the connection.") }
+        guard let status = try await read(exactly: 4) else { throw DeviceManagerError("The adb server closed the connection.") }
         switch String(decoding: status, as: UTF8.self) {
         case "OKAY": return
         case "FAIL":
             let message = (try? await readLengthPrefixed()) ?? "unknown error"
-            throw HarborError(message.prefix(1).uppercased() + message.dropFirst())
+            throw DeviceManagerError(message.prefix(1).uppercased() + message.dropFirst())
         default:
-            throw HarborError("Unexpected reply from the adb server.")
+            throw DeviceManagerError("Unexpected reply from the adb server.")
         }
     }
 
     func readLengthPrefixed() async throws -> String {
         guard let lengthData = try await read(exactly: 4),
               let length = Int(String(decoding: lengthData, as: UTF8.self), radix: 16)
-        else { throw HarborError("The adb server closed the connection.") }
-        guard let payload = try await read(exactly: length) else { throw HarborError("Truncated adb reply.") }
+        else { throw DeviceManagerError("The adb server closed the connection.") }
+        guard let payload = try await read(exactly: length) else { throw DeviceManagerError("Truncated adb reply.") }
         return String(decoding: payload, as: UTF8.self)
     }
 }

@@ -1,7 +1,7 @@
 import CoreVideo
 import Foundation
 import IOSurface
-import HarborCore
+import DeviceManagerCore
 @testable import PlatformIOS
 import Testing
 
@@ -291,10 +291,10 @@ import Testing
     }
 }
 
-/// Runs against a real simulator when `HARBOR_TEST_SIMULATOR` names a booted simulator's UDID.
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["HARBOR_TEST_SIMULATOR"] != nil))
+/// Runs against a real simulator when `DEVICE_MANAGER_TEST_SIMULATOR` names a booted simulator's UDID.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["DEVICE_MANAGER_TEST_SIMULATOR"] != nil))
 struct SimulatorIntegrationTests {
-    let udid = ProcessInfo.processInfo.environment["HARBOR_TEST_SIMULATOR"] ?? ""
+    let udid = ProcessInfo.processInfo.environment["DEVICE_MANAGER_TEST_SIMULATOR"] ?? ""
 
     @Test func streamsTheScreenAndTakesInput() async throws {
         let platform = SimulatorPlatform()

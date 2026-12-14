@@ -1,7 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
-import HarborCore
+import DeviceManagerCore
 import Synchronization
 
 /// An in-memory platform. Devices boot instantly, render a synthetic screen that reflects their simulated
@@ -56,7 +56,7 @@ public final class FakePlatform: PlatformPlugin {
     public func deviceUpdates() -> AsyncStream<[DeviceSnapshot]> { broadcaster.stream() }
 
     public func session(for id: DeviceID) async throws -> any DeviceSession {
-        guard let session = records.withLock({ $0[id]?.session }) else { throw HarborError("Unknown device.") }
+        guard let session = records.withLock({ $0[id]?.session }) else { throw DeviceManagerError("Unknown device.") }
         return session
     }
 
