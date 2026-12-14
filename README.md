@@ -158,6 +158,10 @@ from that list. `DeviceCreator` and `DevicePairer` describe the forms for "New D
 - Typing on iOS uses US key layout; characters with no key (emoji, most accents) are skipped.
 - No audio routing. Rotating the iPhone Duo from elsewhere (Simulator, Device Hub) isn't followed.
 
+## License
+
+[MIT](LICENSE)
+
 ## Disclaimer
 
 Device Manager is an independent project, not affiliated with or endorsed by Apple or Google. Xcode, Device Hub,
