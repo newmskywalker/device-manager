@@ -14,5 +14,7 @@ if [[ ! -f Resources/AppIcon.icns ]]; then
   swift Scripts/make-icon.swift Resources/AppIcon.icns >/dev/null
 fi
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# scrcpy's server (Apache-2.0), which streams Android phones; its license goes with it.
+cp Resources/scrcpy-server Resources/scrcpy-LICENSE "$APP/Contents/Resources/"
 codesign --force --sign - --timestamp=none "$APP"
 echo "$APP"

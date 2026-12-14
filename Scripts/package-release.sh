@@ -22,13 +22,18 @@ if [[ ! -f Resources/AppIcon.icns ]]; then
   swift Scripts/make-icon.swift Resources/AppIcon.icns >/dev/null
 fi
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# scrcpy's server (Apache-2.0), which streams Android phones; its license goes with it.
+cp Resources/scrcpy-server Resources/scrcpy-LICENSE LICENSE "$APP/Contents/Resources/"
 # Ad hoc signature: the build isn't notarized, so macOS asks before the first launch (see the README).
 codesign --force --sign - --timestamp=none "$APP"
-ditto -c -k --keepParent "$APP" "$OUT/Device-Manager.zip"
+ditto -c -k --norsrc --noextattr --keepParent "$APP" "$OUT/Device-Manager.zip"
 
-cp "$BIN/dmctl" "$OUT/dmctl"
-codesign --force --sign - --timestamp=none "$OUT/dmctl"
-ditto -c -k "$OUT/dmctl" "$OUT/dmctl.zip"
+# dmctl looks for scrcpy's server next to itself.
+CLI="$OUT/dmctl-files"
+rm -rf "$CLI" && mkdir -p "$CLI"
+cp "$BIN/dmctl" Resources/scrcpy-server Resources/scrcpy-LICENSE LICENSE "$CLI/"
+codesign --force --sign - --timestamp=none "$CLI/dmctl"
+ditto -c -k --norsrc --noextattr "$CLI" "$OUT/dmctl.zip"
 
 lipo -archs "$APP/Contents/MacOS/DeviceManager"
 ls -lh "$OUT"/*.zip

@@ -151,7 +151,11 @@ afterwards. Other simulators were listed but never touched.
 | Touch on a turned Duo | Clicked Not Now (landscape) and the address bar (portrait) in Safari | Card dismissed; search opened |
 | Auto appearance | Switched Automatic on in the simulator's Settings and compared its preferences; then `dmctl appearance` dark → automatic → light → automatic | Automatic is `UserInterfaceStyleMode` = 100; each set read back the same, and Settings showed Automatic on after the last one |
 | Sort by state | Relaunched Device Manager | The three running devices at the top, then the rest by name |
-| Unit tests | `swift test` | 58 passed (18 + 27 + 2 + 11) |
+| scrcpy wire format | Unit tests against the byte layouts in scrcpy 5.1's `Streamer.java` and `ControlMessageReader.java` | Headers, touch, key, scroll, text (split at 300 bytes) and the server command match |
+| H.264 decoding | Unit test: encode a red/blue picture with VideoToolbox, feed it to the decoder as scrcpy sends it (Annex B config packet, then the frame) | Same size, colors intact, IOSurface-backed |
+| Phone stream, live | `ScrcpyIntegration` tests on a throwaway emulator (scrcpy runs the same there as on a phone) | 55 fps at 1080×2400 while swiping; touches at the expected pixels in Android's input log, two fingers as one gesture, Home, text; a turn to 2400×1080 and back |
+| Phone stream through the session | `DEVICE_MANAGER_SCRCPY=1 dmctl screenshot/watch/tap` on the throwaway AVD | Frames decoded; the tap arrived from scrcpy (deviceId −1) rather than the emulator's gRPC input (deviceId 12) |
+| Unit tests | `swift test` | 71 passed (18 + 40 + 2 + 11); the live suites skip without a device |
 
 How it was found: Device Hub's open/close comes from a DeviceKit extension that calls CoreDevice's
 `HIDVendorDefined.send(usagePage:usage:version:data:)`, which Mercury encodes into an XPC message for `dtuhidd`.
@@ -170,4 +174,7 @@ These couldn't be clicked under background computer control, so they're covered 
 The snapshot-list refresh fix is covered by the build and unit tests but wasn't re-clicked: the throwaway AVD had
 already been removed, and saving a snapshot on your own AVD would write to it.
 
-Needs hardware or another device: physical-device mirroring, Wi-Fi pairing, and bug-report collection on a device.
+Needs hardware or another device: a real phone over USB or Wi-Fi (the scrcpy stream was tested on an emulator, which
+runs the same server code but a software encoder), the `screencap` fallback when the server can't start, Wi-Fi
+pairing, and bug-report collection on a device. The scrcpy stream wasn't watched in the app window: the running
+Device Manager had started your Pixel emulator, and relaunching it would have shut that down.

@@ -15,7 +15,15 @@ Platform details behind Device Manager. For an overview, see the [README](../REA
   saves to that folder without asking. Recordings go to a temporary file until you choose where to save them.
 - Each hub window has its own selection; menus act on the focused window. File › New Tab and New Window open more.
 - Simulate Memory Warning sends `RUNNING_CRITICAL` to the foreground app. Android delivers it once per process.
-- Physical devices are mirrored by polling `screencap` (a few fps). A scrcpy-based stream is the planned upgrade.
+- Physical devices stream through [scrcpy](https://github.com/Genymobile/scrcpy)'s server, bundled as
+  `Resources/scrcpy-server` (version 5.1; client and server must match exactly, see `ScrcpyProtocol.version`). Device
+  Manager pushes it to `/data/local/tmp`, starts it with `app_process`, and opens its video and control sockets as adb
+  streams to `localabstract:scrcpy_<id>`, so no port forwarding is set up. Video is H.264 from the phone's hardware
+  encoder, decoded with VideoToolbox into IOSurface-backed frames (about 55 fps at 1080×2400 on an emulator). Touch
+  (multi-finger), scroll, keys, buttons and text go over the control socket in the video's pixel coordinates; a turn
+  starts a new video session at the new size. If the server can't start, Device Manager falls back to polling
+  `screencap` and shell `input` commands. `DEVICE_MANAGER_SCRCPY=1` sends emulators through scrcpy too, for testing.
+  The wire format is in [ScrcpyProtocol.swift](../Sources/PlatformAndroid/ScrcpyProtocol.swift).
 
 ## iOS simulators
 

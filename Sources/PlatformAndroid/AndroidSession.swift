@@ -13,6 +13,8 @@ public final class AndroidSession: DeviceSession {
     let key: String
     /// Rotation of the most recent frame, in 90° counter-clockwise steps.
     let frameQuarterTurns = Atomic<Int>(0)
+    /// The scrcpy stream showing the screen right now, which also carries input.
+    let scrcpy = Mutex<ScrcpyConnection?>(nil)
     private let logCounter = Atomic<UInt64>(0)
 
     init(deviceID: DeviceID, platform: AndroidPlatform) {
@@ -55,6 +57,15 @@ public final class AndroidSession: DeviceSession {
 
     @discardableResult
     func sh(_ command: String) async throws -> String { try await adb.run(try serial, command) }
+
+    /// Physical devices stream through scrcpy (hardware H.264 and a socket for input). Emulators have their own gRPC
+    /// stream; `DEVICE_MANAGER_SCRCPY=1` sends them through scrcpy too, to test it without a phone.
+    var usesScrcpy: Bool {
+        !isVirtual || ProcessInfo.processInfo.environment["DEVICE_MANAGER_SCRCPY"] == "1"
+    }
+
+    /// The open scrcpy connection, if input can go through it.
+    var activeScrcpy: ScrcpyConnection? { scrcpy.withLock { $0 } }
 }
 
 // MARK: - Lifecycle
@@ -96,6 +107,7 @@ extension AndroidSession: LifecycleControl {
 
 extension AndroidSession: DisplayStreaming {
     public func displayFrames() -> AsyncThrowingStream<DisplayFrame, Error> {
+        if usesScrcpy { return scrcpyFrames() }
         if isVirtual {
             do {
                 let connection = try emulator
@@ -120,8 +132,49 @@ extension AndroidSession: DisplayStreaming {
                 return AsyncThrowingStream { $0.finish(throwing: error) }
             }
         }
-        // Physical devices: poll screencap (a scrcpy-based stream is the planned upgrade).
-        return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+        return screencapFrames()
+    }
+
+    /// Streams through scrcpy. If it can't start (no bundled server, or a device it doesn't support), physical devices
+    /// fall back to polling `screencap`.
+    private func scrcpyFrames() -> AsyncThrowingStream<DisplayFrame, Error> {
+        AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let task = Task { [weak self] in
+                guard let self else { return continuation.finish() }
+                let connection: ScrcpyConnection
+                do {
+                    guard let server = ScrcpyServer.locate() else {
+                        throw DeviceManagerError("scrcpy's server isn't bundled with this build.")
+                    }
+                    connection = try await ScrcpyConnection.start(adb: try adb, serial: try serial, server: server)
+                } catch {
+                    scrcpyLog.error("scrcpy didn't start: \(String(describing: error), privacy: .public)")
+                    if isVirtual { return continuation.finish(throwing: error) }
+                    do {
+                        for try await frame in screencapFrames() { continuation.yield(frame) }
+                        continuation.finish()
+                    } catch {
+                        continuation.finish(throwing: error)
+                    }
+                    return
+                }
+                scrcpy.withLock { $0 = connection }
+                defer { scrcpy.withLock { if $0 === connection { $0 = nil } } }
+                do {
+                    for try await frame in connection.frames() { continuation.yield(frame) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+                connection.close()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Polls `screencap` a few times a second: the fallback when scrcpy can't run.
+    private func screencapFrames() -> AsyncThrowingStream<DisplayFrame, Error> {
+        AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let task = Task {
                 var sequence: UInt64 = 0
                 do {
@@ -145,6 +198,15 @@ extension AndroidSession: DisplayStreaming {
 
 extension AndroidSession: TouchInput {
     public func sendTouches(_ contacts: [TouchContact], phase: TouchPhase) async throws {
+        if let connection = activeScrcpy {
+            let action: ScrcpyProtocol.Action = switch phase {
+            case .began: .down
+            case .moved: .move
+            case .ended: .up
+            }
+            try await connection.sendTouches(contacts, action: action)
+            return
+        }
         guard let size = displaySize else { return }
         let turns = frameQuarterTurns.load(ordering: .relaxed)
         if isVirtual {
@@ -172,7 +234,9 @@ extension AndroidSession: TouchInput {
 
 extension AndroidSession: ScrollInput {
     public func sendScroll(dx: Double, dy: Double, x: Double, y: Double) async throws {
-        if isVirtual, let size = displaySize {
+        if let connection = activeScrcpy {
+            try await connection.sendScroll(dx: dx, dy: dy, x: x, y: y)
+        } else if isVirtual, let size = displaySize {
             let turns = frameQuarterTurns.load(ordering: .relaxed)
             let p = AndroidParsing.naturalPoint(x: x, y: y, quarterTurns: turns)
             try await emulator.sendMouseMove(x: Int32(p.x * size.width), y: Int32(p.y * size.height))
@@ -189,6 +253,10 @@ extension AndroidSession: KeyInput {
             try await emulator.sendMacKey(code: Int32(key.macKeyCode), down: key.isDown)
             return
         }
+        if let connection = activeScrcpy, let code = AndroidParsing.androidKeyCode(forMacKeyCode: key.macKeyCode) {
+            try await connection.send(ScrcpyProtocol.key(key.isDown ? .down : .up, keyCode: code))
+            return
+        }
         guard key.isDown else { return }
         if let code = AndroidParsing.androidKeyCode(forMacKeyCode: key.macKeyCode) {
             try await sh("input keyevent \(code)")
@@ -200,6 +268,8 @@ extension AndroidSession: KeyInput {
     public func sendText(_ text: String) async throws {
         if usesEmulatorKeyboard {
             try await emulator.sendText(text)
+        } else if let connection = activeScrcpy {
+            try await connection.sendText(text)
         } else {
             let escaped = text.replacingOccurrences(of: " ", with: "%s")
             try await sh("input text \(AndroidParsing.shellQuote(escaped))")
@@ -234,6 +304,8 @@ extension AndroidSession: HardwareButtons {
         }
         if usesEmulatorKeyboard, button != .assistant {
             try await emulator.pressKey(w3c)
+        } else if let connection = activeScrcpy {
+            try await connection.pressKey(keycode)
         } else {
             try await sh("input keyevent \(keycode)")
         }

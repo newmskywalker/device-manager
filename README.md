@@ -116,6 +116,7 @@ Scripts/package-release.sh 0.1.0           # universal release zips in .build/re
 swift test                                                                       # unit tests
 DEVICE_MANAGER_EMULATOR_AVD=<avd> swift test --filter EmulatorIntegration        # against a running emulator
 DEVICE_MANAGER_TEST_SIMULATOR=<udid> swift test --filter SimulatorIntegration    # against a booted simulator
+DEVICE_MANAGER_SCRCPY_SERIAL=<serial> swift test --filter ScrcpyIntegration     # phone streaming, on any adb device
 ```
 
 The integration tests change settings on the device they're given, so point them at a throwaway device.
@@ -124,7 +125,9 @@ The integration tests change settings on the device they're given, so point them
 ## How it works
 
 - **Android:** emulators run headless, and Device Manager draws their screen itself. The screen, touch, location,
-  battery and snapshots go over the emulator's gRPC API; settings and apps go through `adb`.
+  battery and snapshots go over the emulator's gRPC API; settings and apps go through `adb`. Phones run
+  [scrcpy](https://github.com/Genymobile/scrcpy)'s server, which streams the screen as hardware-encoded H.264
+  (decoded on the Mac with VideoToolbox) and takes multi-touch, keys and text over a socket.
 - **iOS simulators:** the screen comes straight from the simulator's framebuffer through Xcode's own frameworks,
   loaded at runtime. Input is sent the way Device Hub sends it, as CoreDevice "Indigo" events to the simulator's
   input server. That covers touch, keyboard, buttons, rotating the iPhone Duo and its hinge. Lifecycle, apps and
@@ -154,13 +157,14 @@ from that list. `DeviceCreator` and `DevicePairer` describe the forms for "New D
 ## Limitations
 
 - iOS support is for simulators only, not physical iPhones and iPads.
-- Android phones are mirrored by polling screenshots, a few frames a second.
 - Typing on iOS uses US key layout; characters with no key (emoji, most accents) are skipped.
 - No audio routing. Rotating the iPhone Duo from elsewhere (Simulator, Device Hub) isn't followed.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Device Manager bundles the server from [scrcpy](https://github.com/Genymobile/scrcpy) 5.1
+(`Resources/scrcpy-server`, unmodified), © Genymobile and Romain Vimont, under the
+[Apache License 2.0](Resources/scrcpy-LICENSE).
 
 ## Disclaimer
 
