@@ -1,94 +1,164 @@
 # Device Manager
 
-A macOS device hub for Android and iOS simulators, modelled on the features of Xcode's Device Hub. It shows the live
-screen of emulators, simulators and devices, takes mouse/keyboard input, and exposes simulation controls, apps,
-reports, logs and snapshots. Platforms are plugins, so other platforms can be added without touching the UI.
+**One Mac app for your Android emulators and iOS simulators.** See each device's live screen, use it with your mouse
+and keyboard, and change its settings (location, battery, appearance, accessibility, apps, logs) from one window.
+It's modelled on Xcode's Device Hub and adds Android support. Each platform is a plugin, so others can be added.
 
-Requires macOS 26 (Liquid Glass UI) and Xcode 26+ / Swift 6.2+. Android needs the Android SDK (platform-tools +
-emulator); iOS simulators need Xcode with an iOS simulator runtime.
+<p align="center">
+  <img src="docs/images/iphone.png" alt="Device Manager showing an iPhone 17 Pro simulator, with the device list on the left and the settings inspector on the right" width="900">
+</p>
 
-## Build and run
+<p align="center">
+  <a href="https://github.com/newmskywalker/device-manager/releases/latest/download/Device-Manager.zip"><b>Download Device Manager for macOS</b></a>
+  &nbsp;·&nbsp; macOS 26 or later &nbsp;·&nbsp; Apple silicon and Intel
+</p>
+
+## Features
+
+**All your devices in one list**
+- Android emulators, Android phones over USB or Wi-Fi, and every iOS and iPadOS simulator in Xcode, side by side.
+- Start, shut down, restart, rename, reset or delete them. Create new Android virtual devices and iOS simulators.
+- Sort by state (running first), filter, and open several windows or tabs, each with its own device.
+
+**A live screen you can use**
+- Click and drag to touch, pinch to zoom, and type with your Mac keyboard. Capture Keyboard sends ⌘ shortcuts to the device.
+- Home, Back, Lock, volume, assistant and app switcher buttons, plus Rotate Left/Right with animation.
+- Zoom in and out, fit the window, or show the device at its physical size, in a drawn device frame.
+- **iPhone Duo:** open and close it. Device Manager shows whichever screen is lit, and the frame changes shape to match.
+
+**Simulate the real world**
+- Appearance (Light, Dark, Auto), text size, Increase Contrast, Reduce Motion, TalkBack and color filters.
+- Location from 14 cities, custom coordinates, or a GPX route played back over time.
+- Battery level and charging, fingerprint, Face ID and Touch ID matches, shake, and memory warnings.
+
+**Capture and inspect**
+- Screenshots (⌘S) appear in a floating preview with Copy and Save, optionally inside the device frame. Screen recording.
+- Apps: install, launch, stop, clear data and download app data. Crash reports, live logs and Android snapshots.
+
+**Automation**
+- `dmctl`, a command-line tool that drives the same plugins (see [below](#command-line-dmctl)).
+- `devicemanager://` links: `devicemanager://device/<id>/start`, `…/screenshot`, `…/location?lat=…&lon=…`.
+- A menu bar item with your devices and quick actions.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/images/android.png" alt="A Pixel 7 Android emulator with the Android settings inspector"></td>
+    <td><img src="docs/images/duo-open.png" alt="An iPhone Duo simulator opened, showing its inner screen in landscape"></td>
+  </tr>
+  <tr>
+    <td align="center">Android emulator with its own settings: TalkBack, color filters, fingerprint</td>
+    <td align="center">iPhone Duo, open</td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/duo-fold.gif" alt="The iPhone Duo closing onto its outer screen and opening again, with the device frame changing shape" width="352"><br>
+  Closing and opening the iPhone Duo
+</p>
+
+## Install
+
+1. [Download Device-Manager.zip](https://github.com/newmskywalker/device-manager/releases/latest/download/Device-Manager.zip),
+   unzip it, and move **Device Manager** to Applications.
+2. **First launch:** the build isn't notarized by Apple, so macOS blocks it the first time. Open it once, then go to
+   **System Settings › Privacy & Security** and click **Open Anyway**. Or run:
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/Device Manager.app"
+   ```
+
+**What you need:**
+- macOS 26 or later.
+- **iOS simulators:** Xcode with an iOS simulator runtime. Without a runtime, the sidebar offers to download one.
+- **Android:** the Android SDK with platform-tools and the emulator. Device Manager finds it through `ANDROID_HOME`,
+  `~/Library/Android/sdk` or Homebrew's `android-commandlinetools`, or you can choose it in Settings › Platforms.
+  Creating Android virtual devices also needs Java 17 or later.
+
+iOS simulators can be turned off in Settings › Platforms if you only use Android.
+
+## Command line: `dmctl`
+
+`dmctl` is in the [latest release](https://github.com/newmskywalker/device-manager/releases/latest) as `dmctl.zip`,
+or run it from source with `swift run dmctl`.
 
 ```bash
-Scripts/build-app.sh            # release build → .build/Device Manager.app
-open ".build/Device Manager.app"
-open ".build/Device Manager.app" --args --demo   # also show the in-memory demo devices
-swift test                      # unit tests: core, GPX, plugin conformance, Android and iOS parsing
-DEVICE_MANAGER_EMULATOR_AVD=Pixel_7_API_35 swift test --filter EmulatorIntegration   # against a real emulator
-DEVICE_MANAGER_TEST_SIMULATOR=<udid> swift test --filter SimulatorIntegration       # against a booted simulator
-swift run dmctl list        # command-line access to the same plugins
+dmctl list                                   # every device, with its ID and state
+dmctl start android/avd:Pixel_7_API_35       # start a device
+dmctl screenshot <id> shot.png               # save the screen
+dmctl tap <id> 200 400                       # tap, swipe and type
+dmctl text <id> "hello"
+dmctl rotate <id> landscapeLeft              # portrait, landscapeLeft, landscapeRight, portraitUpsideDown
+dmctl appearance <id> dark                   # light, dark or automatic
+dmctl location <id> 37.33 -122.03
+dmctl fold <id> open                         # iPhone Duo: open, close or an angle
 ```
 
-The SDK is found via `ANDROID_HOME`/`ANDROID_SDK_ROOT`, `~/Library/Android/sdk`, or Homebrew's
-`android-commandlinetools`; it can also be chosen in Settings › Platforms. Creating AVDs needs a JDK 17+ for avdmanager;
-Device Manager looks in `JAVA_HOME`, Android Studio's bundled runtime, `/Library/Java/JavaVirtualMachines` and Homebrew `openjdk`.
+Other commands include `shutdown`, `restart`, `press`, `swipe`, `scroll`, `watch`, `battery`, `shake`, `apps`,
+`info`, `reports` and `logs`.
 
-See [VERIFICATION.md](VERIFICATION.md) for the Device Hub parity table and the test results.
+## Build from source
 
-## Layout
+Needs Xcode 26 or later (Swift 6.2).
+
+```bash
+git clone https://github.com/newmskywalker/device-manager.git
+cd device-manager
+Scripts/build-app.sh                       # builds .build/Device Manager.app
+open ".build/Device Manager.app"
+open ".build/Device Manager.app" --args --demo   # adds in-memory demo devices, no SDK needed
+Scripts/package-release.sh 0.1.0           # universal release zips in .build/release-artifacts
+```
+
+### Tests
+
+```bash
+swift test                                                                       # unit tests
+DEVICE_MANAGER_EMULATOR_AVD=<avd> swift test --filter EmulatorIntegration        # against a running emulator
+DEVICE_MANAGER_TEST_SIMULATOR=<udid> swift test --filter SimulatorIntegration    # against a booted simulator
+```
+
+The integration tests change settings on the device they're given, so point them at a throwaway device.
+[VERIFICATION.md](VERIFICATION.md) records what was checked against Device Hub, and how.
+
+## How it works
+
+- **Android:** emulators run headless, and Device Manager draws their screen itself. The screen, touch, location,
+  battery and snapshots go over the emulator's gRPC API; settings and apps go through `adb`.
+- **iOS simulators:** the screen comes straight from the simulator's framebuffer through Xcode's own frameworks,
+  loaded at runtime. Input is sent the way Device Hub sends it, as CoreDevice "Indigo" events to the simulator's
+  input server. That covers touch, keyboard, buttons, rotating the iPhone Duo and its hinge. Lifecycle, apps and
+  settings go through `simctl`.
+
+[docs/how-it-works.md](docs/how-it-works.md) has the details for each platform.
+
+### Project layout
 
 | Target | Role |
 | --- | --- |
-| `DeviceManagerCore` | Platform-neutral model (`DeviceSnapshot`, `DeviceID`), capability protocols, `PlatformPlugin`, `DeviceStore`, GPX/route playback, subprocess helpers |
-| `DeviceManagerUI` | SwiftUI: main window (sidebar, canvas, inspectors), menus, sheets, Settings, menu bar extra, compact device window |
-| `PlatformAndroid` | adb host-protocol client, SDK/AVD discovery, emulator gRPC control, `AndroidSession` (all capabilities), AVD creation, wireless pairing |
-| `PlatformIOS` | iOS/iPadOS simulators: `simctl` for discovery, lifecycle, apps, settings and logs; CoreSimulator/SimulatorKit (loaded at runtime) for the screen and input |
-| `PlatformFake` | Demo devices implementing every capability, used by tests and `--demo` |
+| `DeviceManagerCore` | Platform-neutral model (`DeviceSnapshot`, `DeviceID`), capability protocols, `PlatformPlugin`, `DeviceStore`, GPX playback |
+| `DeviceManagerUI` | SwiftUI: main window (sidebar, canvas, inspectors), menus, sheets, Settings, menu bar item |
+| `PlatformAndroid` | adb client, SDK and AVD discovery, emulator gRPC control, AVD creation, Wi-Fi pairing |
+| `PlatformIOS` | iOS and iPadOS simulators: `simctl`, plus CoreSimulator and CoreDevice input for the screen and input |
+| `PlatformFake` | Demo devices implementing every capability, used by the tests and `--demo` |
 | `EmulatorProtos` | Code generated from the emulator's `.proto` files (`Scripts/generate-protos.sh`) |
-| `dmctl` | CLI over the same plugins, Android and iOS (`list`, `start`, `press`, `tap`, `swipe`, `text`, `screenshot`, `watch`, `rotate`, `fold`, `battery`, `location`, `apps`, `logs`…) |
+| `dmctl` | The command-line tool |
 
-## Adding a platform
+### Adding a platform
 
-Implement `PlatformPlugin` (publish `[DeviceSnapshot]`, vend a `DeviceSession`), make the session conform to the
-capability protocols it supports (`DisplayStreaming`, `TouchInput`, `AppearanceControl`, `AppManagement`, …), and list
-those capabilities in each snapshot. Menus, toolbar, action bar and inspectors enable themselves from the capability
-set. `DeviceCreator` and `DevicePairer` describe forms the UI renders for "New Device" and "Pair" flows.
+Implement `PlatformPlugin` (publish `[DeviceSnapshot]`, vend a `DeviceSession`). Make the session conform to the
+capability protocols it supports (`DisplayStreaming`, `TouchInput`, `AppearanceControl`, `AppManagement`, …), and
+list those capabilities in each snapshot. Menus, the toolbar, the action bar and the inspectors turn themselves on
+from that list. `DeviceCreator` and `DevicePairer` describe the forms for "New Device" and "Pair".
 
-## Android notes
+## Limitations
 
-- Emulators are started headless (`-qt-hide-window -grpc-use-token`) and found through the emulator's discovery files.
-  The screen streams over gRPC; touch, GPS, battery, fingerprint, rotation, clipboard, shake and snapshots go over gRPC.
-- Settings (appearance, font scale, contrast, color filters, layout bounds, animation scale) use `adb shell`.
-- Emulator keyboard events need `hw.keyboard=yes`. Without it Device Manager falls back to `adb input`; the Device menu offers
-  "Enable Hardware Keyboard" (takes effect on next start). AVDs created by Device Manager have it on.
-- Screenshots: the camera button (Controls › Screenshot, ⌘S) takes the shot right away. The screen flashes and the image
-  flies into a floating preview with Copy and Save… (drag the thumbnail out, or ✕ to discard). Save panels for
-  screenshots and recordings start on the Desktop, or the folder set in Settings › Capture. `devicemanager://…/screenshot`
-  saves to that folder without asking. Recordings go to a temporary file until you choose where to save them.
-- Each hub window has its own selection; menus act on the focused window. File › New Tab and New Window open more.
-- Simulate Memory Warning sends `RUNNING_CRITICAL` to the foreground app. Android delivers it once per process.
-- Physical devices are mirrored by polling `screencap` (a few fps). A scrcpy-based stream is the planned upgrade.
+- iOS support is for simulators only, not physical iPhones and iPads.
+- Android phones are mirrored by polling screenshots, a few frames a second.
+- Typing on iOS uses US key layout; characters with no key (emoji, most accents) are skipped.
+- No audio routing. Rotating the iPhone Duo from elsewhere (Simulator, Device Hub) isn't followed.
 
-## iOS simulator notes
+## Disclaimer
 
-- On by default. Settings › Platforms › "Show iOS simulators" turns it off; running simulators keep running and
-  reappear when it's turned back on. Device Manager finds Xcode through `DEVELOPER_DIR`, `xcode-select -p`, then
-  `/Applications/Xcode*.app`. With no iOS runtime installed, the sidebar offers "Download iOS" (`xcodebuild -downloadPlatform iOS`).
-- Lists every available iOS and iPadOS simulator. Start, Shut Down, Restart, Erase All Content, Rename, Delete and New
-  Simulator (name, device type, runtime) go through `simctl`. On quit Device Manager only shuts down the simulators it booted.
-- The screen comes straight from the simulator's framebuffer (CoreSimulator, loaded at runtime from Xcode, so nothing
-  ships with Device Manager). Input goes the way Device Hub sends it: CoreDevice "Indigo" events over XPC to the simulator's
-  HID server (`dtuhidd`), covering touch, pinch, scroll (as a drag), the keyboard, Home, App Switcher, Lock, Siri, volume
-  and the Duo's hinge (see [IndigoConnection.swift](Sources/PlatformIOS/IndigoConnection.swift) for the protocol).
-  Older runtimes without that server fall back to SimulatorKit's HID client (no volume buttons there). Typing sends
-  US-layout key presses; characters with no key (emoji, most accents) are skipped.
-- Rotate Left/Right turn iPhones and iPads with `devicectl device orientation set`. The framebuffer stays in portrait
-  while iOS draws turned content into it, so Device Manager turns frames and touches to match, and rereads the orientation
-  every 2 seconds to follow turns made elsewhere (Simulator, Device Hub). The iPhone Duo ignores `devicectl`, so it
-  turns the way the simulator's orientation picker does it: an Indigo vendor event carrying the orientation, open or
-  closed. iOS can't be asked for the Duo's orientation, so Device Manager keeps the one it set, and turns made elsewhere aren't
-  followed on the Duo.
-- Appearance: Light and Dark use `simctl ui`; Auto writes iOS's own setting (`UserInterfaceStyleMode` 100, as
-  Settings › Appearance › Automatic does), which iOS applies at once. Text size and Increase Contrast use `simctl ui`;
-  Reduce Motion writes the accessibility default.
-  Battery uses a status-bar override. Location, clipboard, app management (install `.app`/`.ipa`, launch,
-  terminate, clear data, download container), Face ID / Touch ID match and non-match, shake and memory warnings work.
-- Crash reports come from `~/Library/Logs/DiagnosticReports` (matched by simulator UDID); logs stream from `log stream`.
-- iPhone Duo: Open or Close (action bar), or Controls › Open Device / Close Device (⌥⌘] / ⌥⌘[), move the hinge
-  to 180° or 0°; `dmctl fold <device> open|close|<degrees>` sets any angle. Device Manager shows whichever screen is lit
-  and switches when the hinge moves (the outer screen when closed, the inner one, upright in landscape, when open);
-  touches go to the screen shown. The frame follows the lit screen's outline from the simulator's own data: closed,
-  it is square with a spine on the hinge side and rounded on the other; open, it is evenly rounded. Opening and closing
-  morphs the frame from one shape to the other.
-  The hinge moved from Device Hub or Simulator is followed the same way.
-- Not available: snapshots (simulators have none).
+Device Manager is an independent project, not affiliated with or endorsed by Apple or Google. Xcode, Device Hub,
+iPhone, iPad and iOS are trademarks of Apple Inc.; Android and Pixel are trademarks of Google LLC.
