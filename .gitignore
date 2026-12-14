@@ -1,5 +1,29 @@
+# Swift Package Manager
 .build/
 .swiftpm/
+Packages/
+.netrc
+
+# Xcode
 *.xcodeproj/
+*.xcworkspace/
+xcuserdata/
 DerivedData/
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM
+*.dSYM.zip
+timeline.xctimeline
+playground.xcworkspace
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# macOS
 .DS_Store
