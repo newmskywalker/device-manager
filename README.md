@@ -36,7 +36,8 @@ It's modelled on Xcode's Device Hub and adds Android support. Each platform is a
 - Apps: install, launch, stop, clear data and download app data. Crash reports, live logs and Android snapshots.
 
 **Automation**
-- `dmctl`, a command-line tool that drives the same plugins (see [below](#command-line-dmctl)).
+- `dmctl`, a command-line tool that drives the same plugins (see [below](#command-line-dmctl)), and an
+  [agent skill](#for-ai-agents) that teaches coding agents to use it.
 - `devicemanager://` links: `devicemanager://device/<id>/start`, `…/screenshot`, `…/location?lat=…&lon=…`.
 - A menu bar item with your devices and quick actions.
 
@@ -86,7 +87,7 @@ or run it from source with `swift run dmctl`.
 dmctl list                                   # every device, with its ID and state
 dmctl start android/avd:Pixel_7_API_35       # start a device
 dmctl screenshot <id> shot.png               # save the screen
-dmctl tap <id> 200 400                       # tap, swipe and type
+dmctl tap <id> 0.5 0.875                     # tap, swipe and type (fractions of the screen, 0–1)
 dmctl text <id> "hello"
 dmctl rotate <id> landscapeLeft              # portrait, landscapeLeft, landscapeRight, portraitUpsideDown
 dmctl appearance <id> dark                   # light, dark or automatic
@@ -96,6 +97,27 @@ dmctl fold <id> open                         # iPhone Duo: open, close or an ang
 
 Other commands include `shutdown`, `restart`, `press`, `swipe`, `scroll`, `watch`, `battery`, `shake`, `apps`,
 `info`, `reports` and `logs`.
+
+### For AI agents
+
+[`skills/device-manager`](skills/device-manager/SKILL.md) is an [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview)
+that teaches coding agents such as Claude Code to drive your devices with `dmctl`. It covers:
+- finding the right device
+- checking each step with a screenshot
+- turning screenshot pixels into tap coordinates
+- waiting for boots
+- installing and launching apps with `simctl` or `adb`
+- putting back whatever settings the agent changes
+
+To install it for Claude Code, copy the folder into your skills folder:
+
+```bash
+cp -R skills/device-manager ~/.claude/skills/              # for you, in every project
+cp -R skills/device-manager <your-app>/.claude/skills/     # or for one project, shared with its repo
+```
+
+Then ask for things like "check the login screen in dark mode on the iPhone 17" or "tap Sign In on the Pixel and
+tell me what happens".
 
 ## Build from source
 
