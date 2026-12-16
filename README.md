@@ -61,13 +61,9 @@ It's modelled on Xcode's Device Hub and adds Android support. Each platform is a
 
 ## Install
 
-1. [Download Device-Manager.zip](https://github.com/newmskywalker/device-manager/releases/latest/download/Device-Manager.zip),
-   unzip it, and move **Device Manager** to Applications.
-2. **First launch:** the build isn't notarized by Apple, so macOS blocks it the first time. Open it once, then go to
-   **System Settings › Privacy & Security** and click **Open Anyway**. Or run:
-   ```bash
-   xattr -dr com.apple.quarantine "/Applications/Device Manager.app"
-   ```
+[Download Device-Manager.zip](https://github.com/newmskywalker/device-manager/releases/latest/download/Device-Manager.zip),
+unzip it, and move **Device Manager** to Applications. It's signed with a Developer ID and notarized by Apple, so it
+opens like any other app.
 
 **What you need:**
 - macOS 26 or later.
