@@ -135,7 +135,7 @@ cd device-manager
 Scripts/build-app.sh                       # builds .build/Device Manager.app
 open ".build/Device Manager.app"
 open ".build/Device Manager.app" --args --demo   # adds in-memory demo devices, no SDK needed
-Scripts/package-release.sh 0.1.0           # universal release zips in .build/release-artifacts
+Scripts/package-release.sh 0.2.0           # universal release zips in .build/release-artifacts
 ```
 
 ### Tests
