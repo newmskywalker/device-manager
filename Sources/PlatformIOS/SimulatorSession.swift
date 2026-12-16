@@ -104,6 +104,7 @@ extension SimulatorSession: LifecycleControl {
         platform?.markTransition(udid, .booting, bootedByDeviceManager: true)
         do {
             try await simctl.run(["boot", udid])
+            platform?.waitForBootToFinish(udid)
         } catch {
             platform?.clearTransition(udid)
             if "\(error.localizedDescription)".contains("current state: Booted") { return }
@@ -660,6 +661,12 @@ extension SimulatorSession: ShakeSimulation {
 }
 
 // MARK: - Apps
+
+extension SimulatorSession: URLOpening {
+    public func openURL(_ url: String) async throws {
+        try await simctl.run(["openurl", udid, url])
+    }
+}
 
 extension SimulatorSession: AppManagement {
     public var installableFileExtensions: [String] { ["app", "ipa"] }

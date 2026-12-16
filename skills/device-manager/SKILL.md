@@ -15,8 +15,10 @@ works whether or not the app is open. Use `dmctl` for anything you need to check
 Try these in order and stop at the first that works:
 
 1. `command -v dmctl`.
-2. In a clone of the Device Manager repository, run `swift build -c release --product dmctl` once, then use
-   `.build/release/dmctl`. `swift run dmctl …` also works, but it checks the build on every call and is slower.
+2. In a clone of the Device Manager repository, `Scripts/install-dmctl.sh` builds it and puts it on the PATH
+   (in `~/.local/bin`). Installing is the user's choice, so ask first. Otherwise run
+   `swift build -c release --product dmctl` once and use `.build/release/dmctl`. `swift run dmctl …` also works,
+   but it checks the build on every call and is slower.
 3. Ask the user to download `dmctl.zip` from https://github.com/newmskywalker/device-manager/releases/latest.
    Keep `scrcpy-server` next to `dmctl`, because Android phones need it to stream. Don't download it yourself
    without asking.
@@ -87,13 +89,16 @@ after setting it, so check that the printed value is the one you asked for.
 
 | Task | Command |
 | --- | --- |
-| Start or stop a virtual device | `dmctl start <id>`, `dmctl shutdown <id> [--force]`, `dmctl restart <id>` |
+| Start or stop a virtual device | `dmctl start <id> --wait`, `dmctl shutdown <id> [--force]`, `dmctl restart <id>` |
+| Install, launch, stop, remove an app | `dmctl install <id> <file>` (`.app`/`.ipa` on iOS, `.apk` on Android), `dmctl launch <id> <app-id>`, `dmctl stop <id> <app-id>`, `dmctl uninstall <id> <app-id>` (bundle ID or package name) |
+| Open a link or deep link | `dmctl openurl <id> <url>` |
+| Elements on screen (Android) | `dmctl ui <id> [--all]` (see below) |
 | Screenshot | `dmctl screenshot <id> <file.png>` |
 | Tap | `dmctl tap <id> <x> <y>` |
 | Swipe (about 0.2 s) | `dmctl swipe <id> <x0> <y0> <x1> <y1>` (also the way to scroll content: drag up to scroll down) |
 | Wheel scroll | `dmctl scroll <id> <dy> [x y]` (distance and direction differ between Android and iOS, so prefer `swipe`) |
 | Type text | `dmctl text <id> "qa-user"` (into the focused field: tap the field first; to submit, tap the button) |
-| Hardware button | `dmctl press <id> <button>`: `home`, `back`, `appSwitch`, `power`, `volumeUp`, `volumeDown`, `assistant`; Android also has `dpadUp`, `dpadDown`, `dpadLeft`, `dpadRight`, `dpadCenter` and `playPause` |
+| Hardware button | `dmctl press <id> <button>`: `home`, `back`, `appSwitch`, `power`, `volumeUp`, `volumeDown`, `assistant`; Android also has `menu` (opens React Native's developer menu), `dpadUp`, `dpadDown`, `dpadLeft`, `dpadRight`, `dpadCenter` and `playPause` |
 | Rotate | `dmctl rotate <id> [portrait\|landscapeLeft\|landscapeRight\|portraitUpsideDown]` |
 | iPhone Duo hinge | `dmctl fold <id> [open\|close\|<degrees>]` (0 is closed, 180 is open) |
 | Appearance | `dmctl appearance <id> [light\|dark\|automatic]` |
@@ -119,41 +124,50 @@ value and change nothing. Use this to note a value before you change it.
 
 ### Timing
 
-- **Starting a device.** `start` returns as soon as the boot begins. Before you use the device, wait for it to
-  finish booting:
-  - On an iOS simulator, run `xcrun simctl bootstatus <udid> -b`, which waits until iOS is ready. dmctl may show
-    Running while the Apple logo is still on screen.
-  - On an Android emulator, poll `dmctl list` every few seconds until it shows Running, which Android reports only
-    when the boot has completed. A cold boot takes 20–60 s.
+- **Starting a device.** `dmctl start <id> --wait` returns once the device has finished booting (Android's
+  `sys.boot_completed`; on iOS, `simctl bootstatus`) and prints Running. It fails if the device stops while
+  starting, or after `--timeout <seconds>` (300 by default). Without `--wait`, `start` returns as soon as the boot
+  has begun. On iOS, other `dmctl list` calls may show Running while the Apple logo is still up, so wait with
+  `--wait` rather than by polling `list`. Simulators take 20–60 s on a first boot, and emulators take 20–60 s on a
+  cold boot. Take a screenshot afterwards: icons can take a few more seconds to draw.
 
-  Either way, take a screenshot to check that the home screen is up.
+  dmctl releases up to 0.1.0 had a bug: an emulator started by `dmctl start` could quit when the shell that ran
+  `dmctl` exited, as some agent shells kill everything a command started. If an emulator disappears right after
+  `start`, update dmctl, or start it as a long-running background task until you can.
 - **Connections and animations.** Each command opens its own connection. `tap` and `screenshot` wait for one
   frame first, so they take a second or two. That's normal, so don't add sleeps around them. `fold` and `rotate`
   wait 1.5 s before exiting. After an action that starts an animation or a page load, wait a second or two before
   taking the screenshot that checks it. If the screen still looks mid-animation, take another.
 
-### What dmctl doesn't do
+### Elements on screen
 
-Use the platform tools for these:
+On Android, `dmctl ui <id>` lists the elements on screen that have a label or ID, or that can be tapped. Each one
+starts with its center, as fractions ready for `tap`:
 
-- **Install, launch or stop apps.** On iOS:
-  - `xcrun simctl install <udid> App.app`
-  - `xcrun simctl launch <udid> <bundle-id>`
-  - `xcrun simctl terminate <udid> <bundle-id>`
+```
+0.883 0.144  ImageView "Profile picture, double tap to open Google Account" #account_avatar  [clickable]
+0.218 0.197  TextView "Settings" #homepage_title
+0.500 0.875  Button "Sign In" #sign_in  [clickable]
+```
 
-  On Android:
-  - `adb -s <serial> install app.apk`
-  - `adb -s <serial> shell monkey -p <package> 1` to launch
-  - `adb -s <serial> shell am force-stop <package>`
+To tap Sign In, run `dmctl tap <id> 0.500 0.875`. That's more reliable than measuring a screenshot, so on Android
+reach for `ui` first and keep screenshots for checking how things look. `--all` adds the layout containers,
+indented by depth. Android can't read the tree while the screen animates, so retry after a moment if it fails.
+iOS simulators don't support `ui` yet; use screenshots there.
 
-  A simulator's UDID is the ID after `ios/`. A phone's adb serial is the ID after `android/`. An emulator's ID
-  holds its AVD name, not its serial. `adb devices` lists serials such as `emulator-5554`, and
+### Apps and links
+
+- **Apps.** `install`, `launch`, `stop` and `uninstall` cover the usual steps. To find an app's ID, run
+  `dmctl apps <id>`. On Android, `launch` starts the app's launcher activity.
+- **Links.** `dmctl openurl <id> <url>` opens a web page or an app's deep link. On iOS, a custom-scheme link
+  shows an "Open in “App”?" prompt a second or two later. Take a screenshot, then tap Open.
+- **Anything else.** For anything dmctl lacks, use the platform tools: `xcrun simctl … <udid>` or
+  `adb -s <serial> …`. A simulator's UDID is the ID after `ios/`. A phone's adb serial is the ID after `android/`.
+  An emulator's ID holds its AVD name, not its serial: `adb devices` lists serials such as `emulator-5554`, and
   `adb -s emulator-5554 emu avd name` says which AVD each one is. If `adb` isn't on the PATH, look in
   `$ANDROID_HOME/platform-tools`, `~/Library/Android/sdk/platform-tools` or
-  `/opt/homebrew/share/android-commandlinetools/platform-tools`.
-- **Read the UI as text.** dmctl has no accessibility tree. Use screenshots, or on Android,
-  `adb -s <serial> shell uiautomator dump /sdcard/ui.xml && adb -s <serial> shell cat /sdcard/ui.xml`. On Android
-  the keyboard can cover the bottom of the screen; `dmctl press <id> back` hides it.
+  `/opt/homebrew/share/android-commandlinetools/platform-tools`. On Android the keyboard can cover the bottom of
+  the screen; `dmctl press <id> back` hides it.
 
 ## Links: show it in the app
 
@@ -167,7 +181,7 @@ open "devicemanager://device/<id>/screenshot"  # saves to the app's capture fold
 open "devicemanager://device/<id>/location?lat=37.33&lon=-122.03"
 ```
 
-Put the full ID in the path as it is, for example `devicemanager://device/android/avd:Pixel_7_API_35/select`. A
+Links wait up to 15 s for the device to be listed and ready for the action, so you can send one right after starting the app or another link. Put the full ID in the path as it is, for example `devicemanager://device/android/avd:Pixel_7_API_35/select`. A
 link gives you no result back. If you need to check it worked, take a screenshot with dmctl.
 
 "Open the iPhone Duo" usually means the hinge (`dmctl fold <id> open`). "Show me the Pixel" or "open it in Device
@@ -207,14 +221,14 @@ what the task needs:
 ```bash
 dmctl list                         # the iPhone 17 is ios/3F9A2B61-C4D7-4E05-B8A3-6D1E7C0F5A29, Shut Down
 ID=ios/3F9A2B61-C4D7-4E05-B8A3-6D1E7C0F5A29
-UDID=${ID#ios/}
-dmctl start $ID
-xcrun simctl bootstatus $UDID -b   # wait for iOS to be ready
-xcrun simctl launch $UDID com.example.app
+dmctl start $ID --wait             # prints "Running" once iOS is ready
+dmctl install $ID build/MyApp.app
+dmctl launch $ID com.example.app
 dmctl appearance $ID               # prints "light": remember it
 dmctl appearance $ID dark          # prints "dark"
 sleep 2
 dmctl screenshot $ID "$TMPDIR/dm-dark.png"   # then look at the image
 dmctl appearance $ID light         # put it back
+dmctl stop $ID com.example.app
 dmctl shutdown $ID                 # it was shut down before
 ```

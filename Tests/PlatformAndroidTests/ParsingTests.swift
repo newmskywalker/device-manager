@@ -156,3 +156,44 @@ import Testing
         #expect(frame.size == CGSize(width: 2, height: 1))
     }
 }
+
+@Suite struct AndroidUIHierarchyTests {
+    let dump = """
+    <?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0"><node index="0" text="" \
+    resource-id="" class="android.widget.FrameLayout" package="com.example" content-desc="" clickable="false" \
+    enabled="true" focused="false" bounds="[0,0][1080,2400]"><node index="0" text="Sign In" \
+    resource-id="com.example:id/sign_in" class="android.widget.Button" package="com.example" content-desc="" \
+    clickable="true" enabled="true" focused="false" bounds="[340,2050][740,2150]" /><node index="1" text="" \
+    resource-id="" class="android.widget.ImageView" content-desc="Settings" clickable="true" enabled="false" \
+    focused="true" bounds="[960,63][1080,183]" /></node></hierarchy>
+    """
+
+    @Test func elementsAreInScreenFractions() throws {
+        let elements = AndroidUIHierarchy.parse(dump, naturalSize: CGSize(width: 1080, height: 2400))
+        #expect(elements.count == 3)
+        let button = try #require(elements.first { $0.label == "Sign In" })
+        #expect(button.role == "Button")
+        #expect(button.identifier == "sign_in")
+        #expect(button.isClickable && button.isEnabled && !button.isFocused)
+        #expect(button.depth == 1)
+        #expect(abs(button.center.x - 0.5) < 0.001)
+        #expect(abs(button.center.y - 0.875) < 0.001)
+        let settings = try #require(elements.first { $0.label == "Settings" })  // content-desc stands in for text
+        #expect(!settings.isEnabled && settings.isFocused)
+    }
+
+    @Test func rotationSwapsTheScreen() throws {
+        let turned = dump.replacingOccurrences(of: "rotation=\"0\"", with: "rotation=\"1\"")
+            .replacingOccurrences(of: "[0,0][1080,2400]", with: "[0,0][2400,1080]")
+            .replacingOccurrences(of: "[340,2050][740,2150]", with: "[1000,490][1400,590]")
+        let elements = AndroidUIHierarchy.parse(turned, naturalSize: CGSize(width: 1080, height: 2400))
+        let button = try #require(elements.first { $0.label == "Sign In" })
+        #expect(abs(button.center.x - 0.5) < 0.001)
+        #expect(abs(button.center.y - 0.5) < 0.001)
+    }
+
+    @Test func withoutASizeTheFirstNodeIsTheScreen() {
+        let elements = AndroidUIHierarchy.parse(dump, naturalSize: nil)
+        #expect(elements.first?.frame == CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+}

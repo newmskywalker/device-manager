@@ -398,15 +398,25 @@ public final class AndroidPlatform: PlatformPlugin {
             $0.launched[name] = pid
         }
         publish()
-        // Surface early failures (bad config, missing image) instead of spinning forever.
-        try await Task.sleep(for: .seconds(3))
-        if kill(pid, 0) != 0, emulator(forAVD: name) == nil {
-            state.withLock { $0.starting[name] = nil }
-            publish()
-            let tail = ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
-                .split(whereSeparator: \.isNewline).suffix(6).joined(separator: "\n")
-            throw DeviceManagerError("The emulator for “\(name)” quit unexpectedly.", recovery: tail)
+        // Return once the emulator has registered itself (its discovery file appears when its gRPC server is up,
+        // a few seconds in), so callers know the boot has really begun. Surface early failures (bad config,
+        // missing image) instead of spinning forever.
+        let deadline = Date.now.addingTimeInterval(60)
+        while Date.now < deadline {
+            try await Task.sleep(for: .milliseconds(500))
+            if RunningEmulator.discover()[name] != nil {
+                refreshLocal()
+                publish()
+                return
+            }
+            if kill(pid, 0) != 0 { break }
         }
+        if kill(pid, 0) == 0 { return }  // Slow, but still going.
+        state.withLock { $0.starting[name] = nil }
+        publish()
+        let tail = ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
+            .split(whereSeparator: \.isNewline).suffix(6).joined(separator: "\n")
+        throw DeviceManagerError("The emulator for “\(name)” quit unexpectedly.", recovery: tail)
     }
 
     func stopAVD(_ name: String, force: Bool) async throws {

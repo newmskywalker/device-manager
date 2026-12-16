@@ -21,6 +21,9 @@ public final class SimulatorPlatform: PlatformPlugin {
         var bootedByDeviceManager: Set<String> = []
         /// Simulators being booted or shut down, with when that started.
         var transitions: [String: (state: DeviceState, since: Date)] = [:]
+        /// Simulators whose boot Device Manager started and that iOS hasn't finished booting (`simctl bootstatus`).
+        /// simctl reports them as Booted before the home screen is up, so they stay Starting until then.
+        var bootPending: Set<String> = []
         var lastCatalogRefresh = Date.distantPast
         var poll: Task<Void, Never>?
     }
@@ -184,7 +187,9 @@ public final class SimulatorPlatform: PlatformPlugin {
                 var deviceState = SimulatorParsing.deviceState(record.state)
                 // Keep showing "Starting"/"Shutting Down" from the moment Device Manager asked until simctl agrees.
                 if let transition = state.transitions[record.udid] {
-                    let settled = deviceState == (transition.state == .booting ? .booted : .shutdown)
+                    let settled = transition.state == .booting
+                        ? deviceState == .booted && !state.bootPending.contains(record.udid)
+                        : deviceState == .shutdown
                     if settled || Date().timeIntervalSince(transition.since) > 180 {
                         state.transitions[record.udid] = nil
                     } else if !deviceState.isTransitioning {
@@ -249,7 +254,21 @@ public final class SimulatorPlatform: PlatformPlugin {
     }
 
     func clearTransition(_ udid: String) {
-        state.withLock { $0.transitions[udid] = nil }
+        state.withLock {
+            $0.transitions[udid] = nil
+            $0.bootPending.remove(udid)
+        }
+    }
+
+    /// Keeps a simulator Starting until iOS has finished booting, then lets it show as Running.
+    func waitForBootToFinish(_ udid: String) {
+        guard let simctl else { return }
+        state.withLock { _ = $0.bootPending.insert(udid) }
+        Task {
+            _ = try? await simctl.run(["bootstatus", udid, "-b"])
+            state.withLock { _ = $0.bootPending.remove(udid) }
+            publish()
+        }
     }
 
     func forgetSession(_ udid: String) {

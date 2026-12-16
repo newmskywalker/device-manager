@@ -19,7 +19,10 @@ enum ScrcpyServer {
         if let url = Bundle.main.url(forResource: fileName, withExtension: nil) { return url }
         // Next to dmctl, as in the release zip; or, for builds and tests in the source tree, the repository's
         // Resources folder above the executable or the working directory.
-        let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        // The real path: when dmctl runs from the PATH, arguments[0] is just "dmctl", and it may be a symlink
+        // (Scripts/install-dmctl.sh links it into a bin folder).
+        let executable = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
+            .resolvingSymlinksInPath()
         if fm.fileExists(atPath: executable.deletingLastPathComponent().appendingPathComponent(fileName).path) {
             return executable.deletingLastPathComponent().appendingPathComponent(fileName)
         }

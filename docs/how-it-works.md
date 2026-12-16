@@ -5,6 +5,9 @@ Platform details behind Device Manager. For an overview, see the [README](../REA
 ## Android
 
 - Emulators are started headless (`-qt-hide-window -grpc-use-token`) and found through the emulator's discovery files.
+  They're launched fully detached (through `/bin/sh` in a new session, so launchd adopts them), because some callers
+  kill everything their command started when it ends; agents' shell tools do. `start` returns once the emulator has
+  written its discovery file, and a device shows as Running only once Android reports `sys.boot_completed`.
   The screen streams over gRPC; touch, GPS, battery, fingerprint, rotation, clipboard, shake and snapshots go over gRPC.
 - Settings (appearance, font scale, contrast, color filters, layout bounds, animation scale) use `adb shell`.
 - Emulator keyboard events need `hw.keyboard=yes`. Without it Device Manager falls back to `adb input`; the Device menu offers
@@ -49,6 +52,8 @@ Platform details behind Device Manager. For an overview, see the [README](../REA
   Reduce Motion writes the accessibility default.
   Battery uses a status-bar override. Location, clipboard, app management (install `.app`/`.ipa`, launch,
   terminate, clear data, download container), Face ID / Touch ID match and non-match, shake and memory warnings work.
+- A simulator Device Manager boots stays Starting until `simctl bootstatus` says iOS has finished booting; simctl
+  itself reports Booted while the Apple logo is still up.
 - Crash reports come from `~/Library/Logs/DiagnosticReports` (matched by simulator UDID); logs stream from `log stream`.
 - iPhone Duo: Open or Close (action bar), or Controls › Open Device / Close Device (⌥⌘] / ⌥⌘[), move the hinge
   to 180° or 0°; `dmctl fold <device> open|close|<degrees>` sets any angle. Device Manager shows whichever screen is lit

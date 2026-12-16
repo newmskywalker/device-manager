@@ -161,3 +161,31 @@ import Testing
         #expect(await waitFor { store.devices.count == 2 })
     }
 }
+
+@Suite struct SubprocessLaunchTests {
+    /// A launched program must survive whatever kills its caller's process group or tree: it runs in a session of
+    /// its own and belongs to launchd, and its output goes to the log.
+    @Test func launchedProgramIsDetached() async throws {
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent("dm-launch-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: log) }
+        let pid = try Subprocess.launch(URL(fileURLWithPath: "/bin/sh"),
+                                        ["-c", "echo started; exec sleep 30"], logFile: log)
+        defer { kill(pid, SIGKILL) }
+        #expect(kill(pid, 0) == 0)
+        #expect(getsid(pid) != getsid(0))
+        #expect(getpgid(pid) != getpgrp())
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try String(contentsOf: log, encoding: .utf8) == "started\n")
+        // Not our child: the shell that started it has exited, so launchd adopted it.
+        var info = proc_bsdinfo()
+        let size = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size))
+        #expect(size > 0 && info.pbi_ppid == 1)
+    }
+
+    @Test func missingProgramFailsToLaunchQuietly() throws {
+        // The shell starts it in the background, so a bad path shows up as a process that's gone at once.
+        let pid = try Subprocess.launch(URL(fileURLWithPath: "/nonexistent/program"), [])
+        usleep(200_000)
+        #expect(kill(pid, 0) != 0)
+    }
+}

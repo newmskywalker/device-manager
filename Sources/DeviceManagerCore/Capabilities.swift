@@ -181,6 +181,9 @@ public protocol KeyInput: Sendable {
 public enum HardwareButton: String, CaseIterable, Hashable, Sendable {
     case home, back, appSwitch, power, volumeUp, volumeDown, assistant
     case dpadUp, dpadDown, dpadLeft, dpadRight, dpadCenter, playPause
+    /// Android's Menu key (keycode 82), which opens app menus such as React Native's developer menu. Not shown in
+    /// the action bar; `dmctl press <device> menu` sends it.
+    case menu
 
     public var title: String {
         switch self {
@@ -197,6 +200,7 @@ public enum HardwareButton: String, CaseIterable, Hashable, Sendable {
         case .dpadRight: "Right"
         case .dpadCenter: "Select"
         case .playPause: "Play/Pause"
+        case .menu: "Menu"
         }
     }
 
@@ -215,6 +219,7 @@ public enum HardwareButton: String, CaseIterable, Hashable, Sendable {
         case .dpadRight: "chevron.right"
         case .dpadCenter: "circle.circle"
         case .playPause: "playpause"
+        case .menu: "line.3.horizontal"
         }
     }
 }
@@ -720,4 +725,44 @@ public struct ScreenShape: Hashable, Sendable {
     private func isEdge(_ edge: Edge, corners indices: [Int]) -> Bool {
         Set(indices) == [edge.rawValue, (edge.rawValue + 1) % 4]
     }
+}
+
+// MARK: - Links and the UI tree (used by dmctl)
+
+/// Opens a URL on the device, as if it had been tapped: a web page in the browser, or a deep link into an app.
+public protocol URLOpening: Sendable {
+    func openURL(_ url: String) async throws
+}
+
+/// One element of the screen's UI tree. `frame` is in fractions of the screen as it looks now (0–1, top left
+/// origin, rotation included), the same coordinates touch input takes.
+public struct UIElement: Hashable, Sendable {
+    public var role: String
+    public var label: String
+    public var identifier: String
+    public var frame: CGRect
+    public var isClickable: Bool
+    public var isEnabled: Bool
+    public var isFocused: Bool
+    public var depth: Int
+
+    public init(role: String, label: String, identifier: String, frame: CGRect, isClickable: Bool,
+                isEnabled: Bool, isFocused: Bool, depth: Int) {
+        self.role = role
+        self.label = label
+        self.identifier = identifier
+        self.frame = frame
+        self.isClickable = isClickable
+        self.isEnabled = isEnabled
+        self.isFocused = isFocused
+        self.depth = depth
+    }
+
+    public var center: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
+}
+
+/// Reads the elements on screen (Android's UI Automator hierarchy), so automation can target them by label
+/// instead of by measuring screenshots.
+public protocol UIHierarchyInspection: Sendable {
+    func uiElements() async throws -> [UIElement]
 }

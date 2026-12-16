@@ -301,8 +301,10 @@ extension AndroidSession: HardwareButtons {
         case .dpadRight: ("ArrowRight", 22)
         case .dpadCenter: ("Enter", 23)
         case .playPause: ("MediaPlayPause", 85)
+        case .menu: ("ContextMenu", 82)
         }
-        if usesEmulatorKeyboard, button != .assistant {
+        // The emulator's keyboard has no key for Assistant or Menu, so those go as key events.
+        if usesEmulatorKeyboard, button != .assistant, button != .menu {
             try await emulator.pressKey(w3c)
         } else if let connection = activeScrcpy {
             try await connection.pressKey(keycode)

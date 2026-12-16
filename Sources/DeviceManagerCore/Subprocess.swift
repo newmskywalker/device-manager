@@ -127,29 +127,81 @@ public enum Subprocess {
         }
     }
 
-    /// Starts a long-running program that outlives the call (e.g. an emulator). Output goes to `logFile`.
+    /// Starts a long-running program that outlives the call (e.g. an emulator) and returns its pid. Output goes to
+    /// `logFile`.
+    ///
+    /// The program is fully detached: `/bin/sh`, spawned in a new session, starts it in the background and exits at
+    /// once, so the program belongs to launchd rather than to the caller. Whatever kills the caller's process group
+    /// or process tree when it finishes (a terminal closing, an agent's shell tool ending its command) can't reach
+    /// it, and nothing needs to reap it.
     @discardableResult
     public static func launch(
         _ executable: URL, _ arguments: [String], logFile: URL? = nil, environment: [String: String]? = nil
     ) throws -> Int32 {
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        if let environment {
-            process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
-        }
-        process.standardInput = FileHandle.nullDevice
+        var variables = ProcessInfo.processInfo.environment.merging(environment ?? [:]) { $1 }
         if let logFile {
             FileManager.default.createFile(atPath: logFile.path, contents: nil)
-            let handle = try FileHandle(forWritingTo: logFile)
-            process.standardOutput = handle
-            process.standardError = handle
+            variables["DEVICE_MANAGER_LAUNCH_LOG"] = logFile.path
         } else {
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
+            variables["DEVICE_MANAGER_LAUNCH_LOG"] = "/dev/null"
         }
-        try process.run()
-        return process.processIdentifier
+        let script = #""$0" "$@" </dev/null >>"$DEVICE_MANAGER_LAUNCH_LOG" 2>&1 & echo $!"#
+        let argv = ["/bin/sh", "-c", script, executable.path] + arguments
+        let envp = variables.map { "\($0.key)=\($0.value)" }
+
+        var pipe: [Int32] = [0, 0]
+        guard Darwin.pipe(&pipe) == 0 else { throw SubprocessError.launchFailed(executable.path, errno) }
+        defer { close(pipe[0]) }
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_adddup2(&actions, pipe[1], STDOUT_FILENO)
+        posix_spawn_file_actions_addclose(&actions, pipe[0])
+        posix_spawn_file_actions_addclose(&actions, pipe[1])
+        posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT))
+        // CLOEXEC_DEFAULT closes every descriptor the actions above don't name; keep stderr for the shell.
+        posix_spawn_file_actions_addinherit_np(&actions, STDERR_FILENO)
+
+        var shell: pid_t = 0
+        let status = withCStrings(argv) { cArgv in
+            withCStrings(envp) { cEnvp in posix_spawn(&shell, "/bin/sh", &actions, &attributes, cArgv, cEnvp) }
+        }
+        close(pipe[1])
+        guard status == 0 else { throw SubprocessError.launchFailed(executable.path, status) }
+        var shellStatus: Int32 = 0
+        waitpid(shell, &shellStatus, 0)
+
+        var output = Data()
+        var buffer = [UInt8](repeating: 0, count: 64)
+        while true {
+            let count = read(pipe[0], &buffer, buffer.count)
+            if count <= 0 { break }
+            output.append(contentsOf: buffer[..<count])
+        }
+        guard let pid = Int32(String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        else { throw SubprocessError.launchFailed(executable.path, shellStatus) }
+        return pid
+    }
+
+    private static func withCStrings<R>(_ strings: [String], _ body: (UnsafePointer<UnsafeMutablePointer<CChar>?>) -> R) -> R {
+        var pointers: [UnsafeMutablePointer<CChar>?] = strings.map { strdup($0) }
+        pointers.append(nil)
+        defer { pointers.forEach { free($0) } }
+        return pointers.withUnsafeBufferPointer { body($0.baseAddress!) }
+    }
+}
+
+public enum SubprocessError: Error, CustomStringConvertible {
+    case launchFailed(String, Int32)
+
+    public var description: String {
+        switch self {
+        case let .launchFailed(path, code): "Couldn't start \(path) (\(code))."
+        }
     }
 }
 

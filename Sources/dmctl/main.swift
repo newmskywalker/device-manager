@@ -7,14 +7,20 @@ import UniformTypeIdentifiers
 
 // dmctl: command-line access to the same platform plugins Device Manager uses.
 //   dmctl list
-//   dmctl <start|shutdown|restart> <device>
-//   dmctl press <device> <home|back|appSwitch|power|volumeUp|volumeDown>
+//   dmctl start <device> [--wait] [--timeout seconds]   --wait returns once the device has finished booting
+//   dmctl <shutdown|restart> <device>
+//   dmctl press <device> <home|back|appSwitch|power|volumeUp|volumeDown|assistant|menu|…>
 //   dmctl tap <device> <x 0-1> <y 0-1>
+//   dmctl text <device> <text>
+//   dmctl install <device> <file>...                 an .app or .ipa on iOS, an .apk on Android
+//   dmctl <launch|stop|uninstall> <device> <app-id>  bundle ID or package name
+//   dmctl openurl <device> <url>
+//   dmctl ui <device> [--all]                         the elements on screen, with their centers (Android)
 //   dmctl screenshot <device> <file.png>
 //   dmctl appearance <device> [light|dark|automatic]
 //   dmctl battery <device> [level] [charging]
 //   dmctl location <device> <lat> <lon>
-//   dmctl rotate <device> <portrait|landscapeLeft|portraitUpsideDown|landscapeRight>
+//   dmctl rotate <device> [portrait|landscapeLeft|portraitUpsideDown|landscapeRight]
 //   dmctl fold <device> [open|close|degrees]
 //   dmctl apps <device>
 //   dmctl info <device>
@@ -85,7 +91,13 @@ do {
     let session = try await platform.session(for: device.id)
     let rest = Array(arguments.dropFirst(2))
     switch command {
-    case "start": try await capability(session, (any LifecycleControl).self).start()
+    case "start":
+        try await capability(session, (any LifecycleControl).self).start()
+        if rest.contains("--wait") {
+            let timeout = rest.firstIndex(of: "--timeout").flatMap { rest.indices.contains($0 + 1) ? Double(rest[$0 + 1]) : nil }
+            try await waitUntilRunning(device.id, on: platform, timeout: timeout ?? 300)
+            print("Running")
+        }
     case "shutdown": try await capability(session, (any LifecycleControl).self).shutdown(force: rest.first == "--force")
     case "restart": try await capability(session, (any LifecycleControl).self).restart()
     case "press":
@@ -153,6 +165,39 @@ do {
     case "accessibility":
         let state = try await capability(session, (any AccessibilityControl).self).accessibilityState()
         print(state)
+    case "install":
+        guard !rest.isEmpty else { fail("usage: install <device> <file>...") }
+        let files = rest.map { URL(fileURLWithPath: $0) }
+        for file in files where !FileManager.default.fileExists(atPath: file.path) { fail("no file at \(file.path)") }
+        try await capability(session, (any AppManagement).self).install(files)
+    case "launch", "stop", "terminate", "uninstall":
+        guard let app = rest.first else { fail("usage: \(command) <device> <app-id>") }
+        let apps = capability(session, (any AppManagement).self)
+        switch command {
+        case "launch": try await apps.launch(app)
+        case "uninstall": try await apps.uninstall(app)
+        default: try await apps.terminate(app)
+        }
+    case "openurl":
+        guard let url = rest.first else { fail("usage: openurl <device> <url>") }
+        try await capability(session, (any URLOpening).self).openURL(url)
+    case "ui":
+        let all = rest.contains("--all")
+        for element in try await capability(session, (any UIHierarchyInspection).self).uiElements() {
+            let interesting = !element.label.isEmpty || !element.identifier.isEmpty || element.isClickable
+            guard all || interesting else { continue }
+            var line = String(format: "%.3f %.3f  ", element.center.x, element.center.y)
+            if all { line += String(repeating: "  ", count: element.depth) }
+            line += element.role
+            if !element.label.isEmpty { line += " \"\(element.label.replacingOccurrences(of: "\n", with: " "))\"" }
+            if !element.identifier.isEmpty { line += " #\(element.identifier)" }
+            var flags: [String] = []
+            if element.isClickable { flags.append("clickable") }
+            if element.isFocused { flags.append("focused") }
+            if !element.isEnabled { flags.append("disabled") }
+            if !flags.isEmpty { line += "  [\(flags.joined(separator: ", "))]" }
+            print(line)
+        }
     case "apps":
         for app in try await capability(session, (any AppManagement).self).listApps() {
             print([app.id, app.name, app.version ?? "", app.isSystem ? "system" : "user", app.isHidden ? "hidden" : ""]
@@ -253,8 +298,34 @@ do {
         fail("unknown command \(command)")
     }
     exit(0)
+} catch let error as DeviceManagerError {
+    fail([error.message, error.recovery].compactMap { $0 }.joined(separator: "\n"))
 } catch {
     fail("\(error)")
+}
+
+/// Waits until the device has finished booting (Android's `sys.boot_completed`; on iOS, `simctl bootstatus`).
+func waitUntilRunning(_ id: DeviceID, on platform: any PlatformPlugin, timeout: Double) async throws {
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        group.addTask {
+            var started = false
+            for await devices in platform.deviceUpdates() {
+                guard let state = devices.first(where: { $0.id == id })?.state else { continue }
+                switch state {
+                case .booted: return
+                case .booting: started = true
+                case .shutdown where started: throw DeviceManagerError("\(id) stopped while it was starting.")
+                default: break
+                }
+            }
+        }
+        group.addTask {
+            try await Task.sleep(for: .seconds(timeout))
+            throw DeviceManagerError("\(id) didn't finish booting within \(Int(timeout)) seconds.")
+        }
+        try await group.next()
+        group.cancelAll()
+    }
 }
 
 /// Average brightness (0–255) of a frame, sampled on a grid.

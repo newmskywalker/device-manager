@@ -48,6 +48,8 @@ struct DeviceManagerApp: App {
         }
         .defaultSize(width: 1200, height: 820)
         .commands { HubCommands(fallback: appModel) }
+        // Links go to a hub window (a new one only when none is open), never to the compact device windows.
+        .handlesExternalEvents(matching: ["*"])
 
         WindowGroup("Device", id: HubScene.deviceWindow, for: DeviceID.self) { $id in
             if let id {
@@ -56,6 +58,7 @@ struct DeviceManagerApp: App {
         }
         .defaultSize(width: 380, height: 760)
         .windowResizability(.contentMinSize)
+        .handlesExternalEvents(matching: [])
 
         Settings {
             HubSettingsView(store: store)

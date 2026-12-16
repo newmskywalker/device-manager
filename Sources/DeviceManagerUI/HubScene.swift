@@ -56,6 +56,9 @@ public struct HubWindowRoot: View {
                 if model.selection.isEmpty, let first = model.store.devices.first { model.selection = [first.id] }
             }
             .onOpenURL { URLRouter.handle($0, model: model) }
+            // Let an open hub window take devicemanager:// links. Otherwise SwiftUI opens a new window for each one,
+            // and that window never sees the link, so it did nothing while the app was running.
+            .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
     }
 }
 
@@ -105,10 +108,39 @@ public enum URLRouter {
         let parts = url.pathComponents.filter { $0 != "/" }
         guard parts.count >= 2, let action = parts.last else { return }
         let id = DeviceID(rawValue: parts.dropLast().joined(separator: "/").removingPercentEncoding ?? "")
-        guard model.store.device(id) != nil else {
-            model.store.alerts.append(HubAlert(title: "Device not found", message: "The specified device was not found."))
-            return
+        // A link that launches the app arrives before the platforms have listed their devices (adb and simctl
+        // take a few seconds), and one can arrive while the device is still finishing a start or shutdown. Wait
+        // for the device to show up and be ready for the action before giving up on it.
+        let required: CapabilityID? = switch action {
+        case "start": .start
+        case "shutdown": .shutdown
+        case "screenshot": .display
+        case "location": .location
+        default: nil
         }
+        Task { @MainActor in
+            @MainActor func ready() -> Bool {
+                guard let device = model.store.device(id) else { return false }
+                return required.map(device.supports) ?? true
+            }
+            for _ in 0..<60 where !ready() {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard let device = model.store.device(id) else {
+                model.store.alerts.append(HubAlert(title: "Device not found",
+                                                   message: "No device has the ID “\(id.rawValue)”."))
+                return
+            }
+            guard ready() else {
+                model.store.alerts.append(HubAlert(title: "Can't \(action) \(device.name)",
+                                                   message: "It's \(device.state.title.lowercased())."))
+                return
+            }
+            perform(action, on: id, url: url, model: model)
+        }
+    }
+
+    @MainActor private static func perform(_ action: String, on id: DeviceID, url: URL, model: HubModel) {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch action {
         case "select": model.selection = [id]

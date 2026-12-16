@@ -80,12 +80,17 @@ iOS simulators can be turned off in Settings › Platforms if you only use Andro
 
 ## Command line: `dmctl`
 
-`dmctl` is in the [latest release](https://github.com/newmskywalker/device-manager/releases/latest) as `dmctl.zip`,
-or run it from source with `swift run dmctl`.
+`dmctl` is in the [latest release](https://github.com/newmskywalker/device-manager/releases/latest) as `dmctl.zip`.
+From a clone, `Scripts/install-dmctl.sh` builds it and puts it on your PATH (in `~/.local/bin`, or pass another
+prefix), or run it with `swift run dmctl`.
 
 ```bash
 dmctl list                                   # every device, with its ID and state
-dmctl start android/avd:Pixel_7_API_35       # start a device
+dmctl start android/avd:Pixel_7_API_35 --wait   # start a device; --wait returns once it has booted
+dmctl install <id> MyApp.app                 # .app or .ipa on iOS, .apk on Android
+dmctl launch <id> com.example.app            # also stop and uninstall
+dmctl openurl <id> myapp://settings          # a web page or a deep link
+dmctl ui <id>                                # Android: what's on screen, with tap coordinates
 dmctl screenshot <id> shot.png               # save the screen
 dmctl tap <id> 0.5 0.875                     # tap, swipe and type (fractions of the screen, 0–1)
 dmctl text <id> "hello"
@@ -93,6 +98,7 @@ dmctl rotate <id> landscapeLeft              # portrait, landscapeLeft, landscap
 dmctl appearance <id> dark                   # light, dark or automatic
 dmctl location <id> 37.33 -122.03
 dmctl fold <id> open                         # iPhone Duo: open, close or an angle
+dmctl press <id> menu                        # Android's Menu key, e.g. React Native's developer menu
 ```
 
 Other commands include `shutdown`, `restart`, `press`, `swipe`, `scroll`, `watch`, `battery`, `shake`, `apps`,
